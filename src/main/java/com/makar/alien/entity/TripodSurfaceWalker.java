@@ -536,7 +536,10 @@ public final class TripodSurfaceWalker {
 
         SurfaceNode reached = null;
         int visited = 0;
-        int[][] directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        // Four horizontal neighbors plus the same column at other heights. The vertical
+        // edges let a tripod climb a continuous trunk or stacked canopy surfaces instead of
+        // requiring a side branch for every single block of elevation.
+        int[][] directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0, 0}};
         while (!open.isEmpty() && visited < MAX_SEARCH_NODES) {
             QueueEntry currentEntry = open.poll();
             SurfaceNode current = currentEntry.node;
@@ -554,6 +557,9 @@ public final class TripodSurfaceWalker {
                 int nextX = current.x + direction[0];
                 int nextZ = current.z + direction[1];
                 for (SurfaceNode next : surfacesAt(nextX, nextZ, current.y())) {
+                    if (next.equals(current)) {
+                        continue;
+                    }
                     double rise = next.y() - current.y();
                     if (rise > MAX_STEP_UP || rise < -MAX_STEP_DOWN) {
                         continue;
