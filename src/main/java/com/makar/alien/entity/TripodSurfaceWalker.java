@@ -270,7 +270,7 @@ public final class TripodSurfaceWalker {
                 Vec3 start = swingStarts[i];
                 Vec3 end = swingTargets[i];
                 Vec3 interpolated = start.lerp(end, eased);
-                double lift = Math.sin(t * Math.PI) * 0.85D;
+                double lift = Math.sin(t * Math.PI) * 1.25D;
                 footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
             }
             swinging[i] = nowSwinging[i];
