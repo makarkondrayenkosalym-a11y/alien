@@ -8,7 +8,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
@@ -33,12 +32,13 @@ public final class TripodEntity extends IronGolem {
     private static final double STOP_DISTANCE_SQR = STOP_DISTANCE * STOP_DISTANCE;
     private int hornCooldown = 20 * 18;
     private int stepCounter;
+    private final TripodSurfaceWalker surfaceWalker = new TripodSurfaceWalker(this);
 
     public TripodEntity(EntityType<? extends IronGolem> type, Level level) {
         super(type, level);
         this.xpReward = 28;
-        // Let ground navigation clear roots and ordinary ledges without forcing a jumpy gait.
-        this.setMaxUpStep(1.75F);
+        // The visible model is much taller than its compact physical chassis.
+        this.setMaxUpStep(1.0F);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -55,7 +55,6 @@ public final class TripodEntity extends IronGolem {
 
     @Override
     protected void registerGoals() {
-        this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new FollowPlayerGoal(this));
         this.goalSelector.addGoal(5, new LongPatrolGoal(this));
         this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 64.0F));
@@ -72,6 +71,7 @@ public final class TripodEntity extends IronGolem {
         super.aiStep();
 
         if (!this.level().isClientSide && !this.isDeadOrDying()) {
+            this.surfaceWalker.tick();
             if (this.hornCooldown > 0) {
                 this.hornCooldown--;
             }
@@ -93,6 +93,20 @@ public final class TripodEntity extends IronGolem {
         double dx = this.getX() - player.getX();
         double dz = this.getZ() - player.getZ();
         return dx * dx + dz * dz;
+    }
+
+    void setWalkerDestination(Vec3 destination) {
+        this.surfaceWalker.setDestination(destination);
+    }
+
+    void clearWalkerDestination() {
+        this.surfaceWalker.clearDestination();
+    }
+
+    void onFootPlant(BlockPos pos) {
+        if (!this.level().isClientSide) {
+            this.playStepSound(pos, this.level().getBlockState(pos));
+        }
     }
 
     @Override
@@ -173,13 +187,13 @@ public final class TripodEntity extends IronGolem {
                 horizontalLook = horizontalLook.normalize();
             }
             Vec3 destination = this.target.position().subtract(horizontalLook.scale(13.0D));
-            this.walker.getNavigation().moveTo(destination.x, destination.y, destination.z, 0.95D);
+            this.walker.setWalkerDestination(destination);
         }
 
         @Override
         public void stop() {
             this.target = null;
-            this.walker.getNavigation().stop();
+            this.walker.clearWalkerDestination();
         }
     }
 
@@ -219,8 +233,7 @@ public final class TripodEntity extends IronGolem {
             this.repathDelay = 30;
             this.patrolTicks = 0;
             if (this.destination != null) {
-                this.walker.getNavigation().moveTo(
-                        this.destination.x, this.destination.y, this.destination.z, 0.62D);
+                this.walker.setWalkerDestination(this.destination);
             }
         }
 
@@ -228,18 +241,16 @@ public final class TripodEntity extends IronGolem {
         public void tick() {
             this.patrolTicks++;
             if (this.repathDelay-- <= 0 && this.destination != null
-                    && this.walker.getNavigation().isDone()
                     && this.walker.distanceToSqr(this.destination) > 16.0D) {
-                this.repathDelay = 30;
-                this.walker.getNavigation().moveTo(
-                        this.destination.x, this.destination.y, this.destination.z, 0.62D);
+                this.repathDelay = 45;
+                this.walker.setWalkerDestination(this.destination);
             }
         }
 
         @Override
         public void stop() {
             this.destination = null;
-            this.walker.getNavigation().stop();
+            this.walker.clearWalkerDestination();
         }
     }
 }
