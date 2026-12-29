@@ -18,27 +18,30 @@ import java.util.Map;
 import java.util.PriorityQueue;
 
 /**
- * Surface graph navigation and planted-foot locomotion for the six-legged tripod.
+ * Surface graph navigation and planted-foot locomotion for the cinematic three-legged tripod.
  *
- * The body is advanced from the world-space anchors of the five supporting legs.
- * One leg at a time lifts, reaches a real collision surface, and joins the support set.
+ * Two world-space foot anchors carry the chassis while the third leg makes a long reaching step.
  * Only loaded chunks are queried; this controller never force-loads terrain.
  */
 public final class TripodSurfaceWalker {
     private static final float[] FOOT_X = {-3.019F, 3.028F, 3.174F, -3.151F, -2.888F, 3.272F};
     private static final float[] FOOT_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
-    // Rear-left -> rear-right -> middle-left -> middle-right -> front-left -> front-right.
-    // The phase wave travels along the body, one leg at a time.
+    // One alternating tripod set remains active; the other three authored limbs are hidden.
+    // Each active leg is one point in a 120-degree wave around the machine.
     private static final float[] PHASE = {
-            Mth.TWO_PI * (3.0F / 6.0F), Mth.TWO_PI * (2.0F / 6.0F), 0.0F,
-            Mth.TWO_PI * (1.0F / 6.0F), Mth.TWO_PI * (5.0F / 6.0F),
-            Mth.TWO_PI * (4.0F / 6.0F)
+            0.0F, 0.0F, Mth.TWO_PI * (1.0F / 3.0F),
+            0.0F, Mth.TWO_PI * (2.0F / 3.0F), 0.0F
     };
 
-    // 84% stance leaves a single 16%-cycle swing window for each of the six phase-offset legs.
-    public static final float STANCE_FRACTION = 0.84F;
-    public static final float STRIDE_LENGTH = 7.6F;
-    public static final float STEP_LIFT = 2.25F;
+    // The 22% swing windows are separated by 120-degree phase offsets.
+    public static final float STANCE_FRACTION = 0.78F;
+    // One complete foot sweep spans 19 blocks; the foot reaches 9.5 blocks ahead before planting.
+    public static final float STRIDE_LENGTH = 19.0F;
+    public static final float STEP_LIFT = 3.25F;
+
+    public static boolean isLegActive(int index) {
+        return index == 0 || index == 2 || index == 4;
+    }
     public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.78F;
     private static final float MAX_GAIT_MULTIPLIER = 1.58F;
@@ -303,6 +306,13 @@ public final class TripodSurfaceWalker {
         }
 
         for (int i = 0; i < footAnchors.length; i++) {
+            if (!isLegActive(i)) {
+                footAnchors[i] = null;
+                swingStarts[i] = null;
+                swingTargets[i] = null;
+                swinging[i] = false;
+                continue;
+            }
             float phase = PHASE[i] % Mth.TWO_PI;
             float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
             float stanceProgress = phase < stanceEnd ? phase / stanceEnd : 0.5F;
@@ -329,6 +339,9 @@ public final class TripodSurfaceWalker {
         float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
 
         for (int i = 0; i < 6; i++) {
+            if (!isLegActive(i)) {
+                continue;
+            }
             float phase = (gaitPhase + PHASE[i]) % Mth.TWO_PI;
             if (phase < 0.0F) {
                 phase += Mth.TWO_PI;
@@ -344,7 +357,7 @@ public final class TripodSurfaceWalker {
 
         // A completed swing locks its sole onto the actual sampled collision surface.
         for (int i = 0; i < 6; i++) {
-            if (landing[i]) {
+            if (isLegActive(i) && landing[i]) {
                 footAnchors[i] = swingTargets[i];
                 entity.onFootPlant(BlockPos.containing(
                         footAnchors[i].x, footAnchors[i].y - 0.02D, footAnchors[i].z));
@@ -357,6 +370,10 @@ public final class TripodSurfaceWalker {
         }
 
         for (int i = 0; i < 6; i++) {
+            if (!isLegActive(i)) {
+                swinging[i] = false;
+                continue;
+            }
             if (enteringSwing[i]) {
                 swingStarts[i] = footAnchors[i];
                 Vec3 baseOffset = rotatedFootOffset(i, 0.0F);
@@ -415,11 +432,14 @@ public final class TripodSurfaceWalker {
         float[] progress = new float[6];
         float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
         for (int i = 0; i < 6; i++) {
+            if (!isLegActive(i)) {
+                continue;
+            }
             float phase = (gaitPhase + PHASE[i]) % Mth.TWO_PI;
             if (phase < 0.0F) {
                 phase += Mth.TWO_PI;
             }
-            support[i] = phase < stanceEnd;
+            support[i] = isLegActive(i) && phase < stanceEnd;
             progress[i] = phase / stanceEnd;
         }
         return calculateBodyFromSupport(support, progress);
@@ -445,9 +465,9 @@ public final class TripodSurfaceWalker {
             count++;
         }
 
-        // The sequential wave should retain all five supporting feet (or all six during hand-off).
-        // If a confirmed support is missing, freeze the chassis rather than sliding on a weak base.
-        if (count < 5) {
+        // Two planted legs are the minimum support set for the cinematic tripod balance.
+        // If either foot is missing, freeze rather than sliding on an unverified base.
+        if (count < 2) {
             return null;
         }
         return new Vec3(sumX / count, sumY / count, sumZ / count);

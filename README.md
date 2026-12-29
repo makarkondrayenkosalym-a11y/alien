@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.5.0
+**Version:** 1.6.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -34,8 +34,8 @@
 - Nearby pushable living entities feel a short, non-damaging ground jolt when a foot lands. The effect falls off with distance and does not apply direct damage.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
-## Multi-joint cinematic gait
-- The original long beam on each of the six legs is cut at three mechanically aligned pivots. The four beam sections preserve the exact authored Blockbench silhouette in the neutral pose.
+## Multi-joint cinematic leg rig
+- The original long beam on each authored leg is cut at three mechanically aligned pivots. The four beam sections preserve the exact authored Blockbench silhouette in the neutral pose.
 - Each leg now has a hip, primary knee, secondary knee/hock and ankle pivot; the added hock has its own bearing collar and moves as a true child joint.
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
@@ -50,21 +50,21 @@
 ## Pursuit and collision bounds
 - The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination more frequently and closes to a 7.5-block stand-off.
 - If the 3D surface graph temporarily cannot connect the current position to the destination, the walker attempts a slow ground-following step. Every fallback step requires a sampled collision surface, a small height change and a clear central chassis; it will not cross gaps, solid walls or unloaded chunks.
-- Entity dimensions are 12 × 36 blocks, covering the full visible body and the six-leg footprint for F3+B, picking and projectile/entity hit tests. The renderer shadow radius is increased to match the larger silhouette.
+- Entity dimensions are 12 × 36 blocks, covering the full visible body and the three-leg footprint for F3+B, picking and projectile/entity hit tests. The renderer shadow radius is increased to match the larger silhouette.
 
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
 - The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
-## Forward-reaching sequential gait (1.5.0)
-- The old paired tripod pattern has been replaced with a rear-to-front metachronal wave: rear-left, rear-right, middle-left, middle-right, front-left, front-right.
-- Only one leg enters its swing phase at a time. The other five remain in stance, carrying the chassis while the lifted leg reaches forward and plants.
-- Each foot stays planted for 84% of the gait cycle; the six phase offsets are spaced 60 degrees apart, leaving a short full-support hand-off rather than overlapping swing legs.
-- The planted sweep is now oriented in the actual direction of travel. Each leg reaches 3.8 blocks ahead, lifts through a 2.25-block recovery arc, plants, and then lets the five supporting legs pull the chassis forward.
+## Cinematic three-leg tripod gait (1.6.0)
+- The six authored leg groups are reduced to one visible alternating tripod set: three legs remain active, and the other three are hidden and excluded from the foot-support solver.
+- Only one of the three legs swings at a time. The other two carry the chassis while the lifted leg reaches forward and plants on a sampled collision surface.
+- Each foot stays planted for 78% of the gait cycle; the three active phases are spaced 120 degrees apart, so the swing windows never overlap.
+- The complete planted sweep spans 19 blocks, with each foot reaching up to 9.5 blocks ahead before it plants; the foot lifts through a 3.25-block recovery arc.
 - Horizontal body movement is resolved mostly along the walker's facing direction, with only a small lateral correction for uneven terrain. This removes sideways support-centroid drift instead of allowing the chassis to skate across the ground.
-- The gait wave travels along the body like a coordinated multi-limbed creature rather than lifting three legs together.
-- Server support calculations use the five planted world-space feet when solving the next body position and the next foot landing target.
+- The upper body transfers its weight toward the two grounded legs, settles with a footfall pulse, and follows with a delayed buoyant sway inspired by the film's floating, ballet-like movement.
+- Server support calculations use the two remaining planted world-space feet when solving the next body position and the next landing target.
 - The adaptive 1.58× pursuit cadence remains: distant pursuit speeds up the one-by-one wave, close approach slows it, and sharp turns reduce cadence.
-- Client animation, collision-surface sampling and server gait share the same six phase offsets and 84% stance interval.
+- Client animation, collision-surface sampling and server gait share the same three active legs, 120-degree phase offsets and 78% stance interval.
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
 - It detects and pursues the nearest non-spectating player within 192 blocks, moving toward the player's actual position and stopping roughly 7.5 horizontal blocks away; player facing direction no longer sends the walker behind the player.
@@ -73,14 +73,14 @@
 ## Model skeleton
 - Uses the exact user-supplied \`model-source/exxe.bbmodel\` with 112 cube elements and 13 groups.
 - The redundant \`bone5\` wrapper is flattened into the torso because both pivots and rotations are identical.
-- The six legs gain procedural knee and ankle bones at build time; all other model geometry and material atlas generation remain in place.
+- The three visible legs use procedural knee and ankle bones at build time; all other model geometry and material atlas generation remain in place.
 
 ## Mechanical sounds
 - Original sound design is generated during the build. The step now layers a deep sub-bass ground shock, a low steel-body resonance, several metallic plate modes, a short initial crack and a long mechanical rumble. Step playback is louder and lower-pitched; no copyrighted film recording is included.
 
 ## Visceral compatibility
 - The entity inherits from \`IronGolem\` so material systems can identify it as a golem, but the entity remains corpse/ragdoll enabled.
-- To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
+- To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
 GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.5.0\`.

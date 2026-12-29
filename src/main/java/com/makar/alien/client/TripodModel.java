@@ -50,11 +50,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private static final float[] FOOT_LOCAL_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
 
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
-    // Sequential rear-to-front wave: each leg swings alone, alternating from one side to the other.
+    // Three active legs share the same 120-degree travelling wave as the server controller.
     private static final float[] LEG_PHASE = {
-            Mth.TWO_PI * (3.0F / 6.0F), Mth.TWO_PI * (2.0F / 6.0F), 0.0F,
-            Mth.TWO_PI * (1.0F / 6.0F), Mth.TWO_PI * (5.0F / 6.0F),
-            Mth.TWO_PI * (4.0F / 6.0F)
+            0.0F, 0.0F, Mth.TWO_PI * (1.0F / 3.0F),
+            0.0F, Mth.TWO_PI * (2.0F / 3.0F), 0.0F
     };
     private static final float[] LEG_SIDE_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
 
@@ -108,6 +107,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         for (int i = 0; i < LEG_NAMES.length; i++) {
             legs[i] = skeleton.getChild(LEG_NAMES[i]);
+            legs[i].visible = TripodSurfaceWalker.isLegActive(i);
             knees[i] = legs[i].getChild(LEG_NAMES[i] + "_knee");
             midJoints[i] = knees[i].getChild(LEG_NAMES[i] + "_mid_knee");
             feet[i] = midJoints[i].getChild(LEG_NAMES[i] + "_foot");
@@ -656,6 +656,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         SurfaceCache cache = surfaceCache.computeIfAbsent(entity.getId(), ignored -> new SurfaceCache());
         if (cache.tickBucket != bucket) {
             for (int i = 0; i < legs.length; i++) {
+                if (!TripodSurfaceWalker.isLegActive(i)) {
+                    continue;
+                }
                 SurfaceContact contact = findFootSurface(entity, i);
                 cache.targetHeightDelta[i] = contact.heightDelta;
                 cache.targetOffsetX[i] = contact.localOffsetX;
@@ -684,6 +687,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // Collision shapes are sampled every three game ticks, while the visible joints ease
         // toward those targets on each render frame to eliminate small terrain-contact snaps.
         for (int i = 0; i < legs.length; i++) {
+            if (!TripodSurfaceWalker.isLegActive(i)) {
+                continue;
+            }
             float heightRate = cache.targetHeightDelta[i] > cache.heightDelta[i] ? 0.22F : 0.28F;
             cache.heightDelta[i] = Mth.lerp(heightRate,
                     cache.heightDelta[i], cache.targetHeightDelta[i]);
@@ -711,10 +717,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float stanceEnd = Mth.TWO_PI * TripodSurfaceWalker.STANCE_FRACTION;
         float strideLocalZ;
         if (phase < stanceEnd) {
-            strideLocalZ = 2.4F - (phase / stanceEnd) * 4.8F;
+            strideLocalZ = -TripodSurfaceWalker.STRIDE_LENGTH * 0.5F
+                    + (phase / stanceEnd) * TripodSurfaceWalker.STRIDE_LENGTH;
         } else {
             float swing = (phase - stanceEnd) / (Mth.TWO_PI - stanceEnd);
-            strideLocalZ = -2.4F + swing * 4.8F;
+            strideLocalZ = TripodSurfaceWalker.STRIDE_LENGTH * 0.5F
+                    - swing * TripodSurfaceWalker.STRIDE_LENGTH;
         }
         float localZ = FOOT_LOCAL_Z[legIndex] + strideLocalZ;
         double footX = entity.getX() + cos * FOOT_LOCAL_X[legIndex] + sin * localZ;
@@ -1203,7 +1211,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float idle = Mth.sin(ageInTicks * 0.035F);
         float slowSway = Mth.sin(ageInTicks * 0.018F);
 
-        // A heavy hexapod keeps each foot planted for most of its cycle.
+        // The three-legged machine keeps two feet planted while the third makes its long reach.
         final float stanceEnd = Mth.TWO_PI * TripodSurfaceWalker.STANCE_FRACTION;
         float supportX = 0.0F;
         float supportZ = 0.0F;
@@ -1218,6 +1226,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // Measure the five-foot support polygon before moving the body. The planted feet
         // determine the center-of-mass shift rather than an arbitrary sinusoidal roll.
         for (int i = 0; i < legs.length; i++) {
+            if (!TripodSurfaceWalker.isLegActive(i)) {
+                continue;
+            }
             float step = (cycle + LEG_PHASE[i]) % Mth.TWO_PI;
             if (step < 0.0F) {
                 step += Mth.TWO_PI;
@@ -1242,9 +1253,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         float measuredSupportX = supportCount > 0.0F ? supportX / supportCount : 0.0F;
         float supportLeanZ = supportCount > 0.0F ? supportZ / supportCount : 0.0F;
-        // The support centroid naturally moves from one side of the chassis to the other.
-        // Blend measured contacts with the smooth tripod cycle so the weight shift never snaps.
-        float supportLeanX = Mth.lerp(0.16F, measuredSupportX, -Mth.sin(cycle * 3.0F) * 0.34F);
+        // With only two feet carrying the chassis, exaggerate the slow transfer of mass
+        // toward their support line, then let the upper body catch up a fraction later.
+        float supportLeanX = Mth.lerp(0.24F, measuredSupportX, -Mth.sin(cycle * 1.5F) * 0.62F);
         float meanSupportHeight = supportCount > 0.0F ? supportHeight / supportCount : 0.0F;
         float terrainVarianceX = supportCount > 1.0F
                 ? supportXX - supportX * supportX / supportCount : 1.0F;
@@ -1256,25 +1267,25 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float terrainSlopeZ = supportCount > 1.0F
                 ? (heightMomentZ - supportZ * supportHeight / supportCount)
                 / Math.max(1.0F, terrainVarianceZ) : 0.0F;
-        float liftBob = totalLift / legs.length;
-        float strideRock = Mth.sin(cycle - 0.42F);
-        // When both tripods briefly touch down, the heavy chassis settles before loading the
-        // next three legs. This is the visible "catch" between alternating steps.
-        float handoffCompression = 1.0F - Math.abs(Mth.sin(cycle * 3.0F));
+        float liftBob = totalLift / 3.0F;
+        float strideRock = Mth.sin(cycle - 0.62F);
+        // Three softened settling pulses per cycle make each landing feel weighty.
+        float footfallImpact = (float) Math.pow(Math.max(0.0F, Mth.cos(cycle * 3.0F)), 8.0D);
 
         // Shift the complete chassis toward the loaded tripod and roll it over that support.
         // The planted-foot IK below compensates for this transform, keeping soles on the ground.
-        assembly.x = supportLeanX * Mth.lerp(fastBlend, 3.25F, 4.05F) * walk;
-        assembly.y = ROOT_Y + idle * 0.14F + liftBob * Mth.lerp(fastBlend, 0.95F, 1.22F) * walk
-                + handoffCompression * Mth.lerp(fastBlend, 0.78F, 1.05F) * walk
+        assembly.x = supportLeanX * Mth.lerp(fastBlend, 3.75F, 4.70F) * walk;
+        assembly.y = ROOT_Y + idle * 0.14F + liftBob * Mth.lerp(fastBlend, 1.20F, 1.48F) * walk
+                - footfallImpact * Mth.lerp(fastBlend, 0.90F, 1.20F) * walk
                 - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.24F;
-        assembly.z = strideRock * Mth.lerp(fastBlend, 1.15F, 1.55F) * walk;
-        assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.032F, 0.052F) * walk
-                + Mth.clamp(-supportLeanZ * 0.003F, -0.012F, 0.012F) * walk
+        // A delayed fore/aft sway gives the upper machine a buoyant, almost aquatic follow-through.
+        assembly.z = (strideRock * 2.20F + Mth.sin(cycle * 0.5F - 0.8F) * 0.85F) * walk;
+        assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.060F, 0.078F) * walk
+                + Mth.clamp(-supportLeanZ * 0.004F, -0.018F, 0.018F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
                 + (slowSway * 0.008F) * (1.0F - walk);
-        assembly.zRot = Mth.clamp(supportLeanX * Mth.lerp(fastBlend, 0.062F, 0.080F),
-                -Mth.lerp(fastBlend, 0.078F, 0.105F), Mth.lerp(fastBlend, 0.078F, 0.105F)) * walk
+        assembly.zRot = Mth.clamp(supportLeanX * Mth.lerp(fastBlend, 0.078F, 0.105F),
+                -Mth.lerp(fastBlend, 0.105F, 0.135F), Mth.lerp(fastBlend, 0.105F, 0.135F)) * walk
                 + Mth.clamp(terrainSlopeX * 0.075F, -0.035F, 0.035F)
                 + Mth.sin(ageInTicks * 0.013F) * 0.006F;
 
@@ -1290,6 +1301,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         rightSide.zRot = baseRightZ - Mth.sin(ageInTicks * 0.07F) * 0.018F;
 
         for (int i = 0; i < legs.length; i++) {
+            if (!TripodSurfaceWalker.isLegActive(i)) {
+                continue;
+            }
             float step = (cycle + LEG_PHASE[i]) % Mth.TWO_PI;
             if (step < 0.0F) {
                 step += Mth.TWO_PI;
@@ -1302,7 +1316,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             if (step < stanceEnd) {
                 // A mostly linear planted sweep reduces foot skating while the chassis advances.
                 float stance = step / stanceEnd;
-                stride = 0.27F - stance * 0.54F;
+                stride = 0.40F - stance * 0.80F;
                 lift = 0.0F;
                 touchdown = 0.0F;
                 support = 1.0F;
@@ -1310,9 +1324,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 // The foot recovers through a high, smooth arc before probing the ground.
                 float swing = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
                 float eased = smoothStep(swing);
-                stride = -0.27F + eased * 0.54F;
+                stride = -0.40F + eased * 0.80F;
                 lift = Mth.sin(swing * Mth.PI);
-                touchdown = smoothStep((swing - 0.72F) / 0.28F);
+                touchdown = smoothStep((swing - 0.58F) / 0.42F);
                 support = 0.0F;
             }
 
@@ -1335,7 +1349,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             legs[i].zRot = baseLegZ[i] + LEG_SIDE_SIGN[i] * (0.022F + (1.0F - support) * 0.020F);
 
             float terrainFlex = Mth.clamp(terrainDelta * 0.020F, -0.10F, 0.13F) * contactWeight;
-            float kneeFlex = walk * (lift * Mth.lerp(fastBlend, 0.84F, 1.02F) + touchdown * 0.11F)
+            float kneeFlex = walk * (lift * Mth.lerp(fastBlend, 1.02F, 1.18F) + touchdown * 0.16F)
                     + terrainFlex + climbBlend * 0.82F + idleProbe * 0.25F;
             float kneeSide = walk * lift * 0.060F + terrainDelta * 0.006F * contactWeight;
 
