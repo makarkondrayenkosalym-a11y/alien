@@ -109,8 +109,13 @@ public final class TripodSurfaceWalker {
             routeCooldown = 45;
         }
         if (route.isEmpty()) {
-            // A missing surface route must never suspend the machine in mid-air.
-            // Keep normal gravity active until a connected, collision-safe route exists.
+            // If the graph cannot connect two nearby surface samples, use a conservative
+            // ground-following step. It still requires a real support surface and clear
+            // chassis volume, so it can rescue player pursuit on open terrain without
+            // walking through walls, gaps or unloaded chunks.
+            if (tryDirectGroundFallback()) {
+                return;
+            }
             entity.setNoGravity(false);
             entity.setWalkerMotion(gaitPhase, false);
             return;
@@ -184,6 +189,58 @@ public final class TripodSurfaceWalker {
                 && Math.abs(entity.getY() - destination.y) < 3.0D) {
             clearDestination();
         }
+    }
+
+    private boolean tryDirectGroundFallback() {
+        Vec3 current = entity.position();
+        Vec3 toTarget = new Vec3(destination.x - current.x, 0.0D, destination.z - current.z);
+        double distanceSqr = toTarget.lengthSqr();
+        if (distanceSqr < 0.25D) {
+            entity.setNoGravity(false);
+            entity.setWalkerMotion(gaitPhase, false);
+            return false;
+        }
+
+        Vec3 heading = toTarget.normalize();
+        float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
+        float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
+        entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -1.45F, 1.45F));
+
+        // Move at a deliberate, heavy pace while checking the actual ground below the next step.
+        double stepDistance = Math.min(0.13D, Math.sqrt(distanceSqr));
+        double nextX = current.x + heading.x * stepDistance;
+        double nextZ = current.z + heading.z * stepDistance;
+        SurfaceNode support = nearestSurface(Mth.floor(nextX), Mth.floor(nextZ), current.y);
+        if (support == null) {
+            entity.setNoGravity(false);
+            entity.setWalkerMotion(gaitPhase, false);
+            return false;
+        }
+
+        double heightDelta = support.y() - current.y;
+        if (heightDelta > 1.1D || heightDelta < -1.35D) {
+            entity.setNoGravity(false);
+            entity.setWalkerMotion(gaitPhase, false);
+            return false;
+        }
+
+        double nextY = current.y + Mth.clamp(heightDelta * 0.28D, -0.07D, 0.08D);
+        if (!bodyClearAt(nextX, nextY, nextZ)) {
+            entity.setNoGravity(false);
+            entity.setWalkerMotion(gaitPhase, false);
+            return false;
+        }
+
+        entity.setNoGravity(true);
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.setPos(nextX, nextY, nextZ);
+        entity.resetFallDistance();
+
+        gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
+        updateFootCycle(support.y());
+        entity.setWalkerMotion(gaitPhase, true);
+        stuckTicks = 0;
+        return true;
     }
 
     private void initializeFeet() {
