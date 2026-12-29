@@ -1153,9 +1153,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 + Mth.sin(ageInTicks * 0.013F) * 0.006F;
 
         // The sensor scans independently and counteracts a fraction of the body's pitch.
-        sensor.xRot = baseSensorX + headPitch * 0.0012F - assembly.xRot * 0.30F
+        // The sensor has a longer mechanical travel than a humanoid head and visibly
+        // follows the independent look controller while the chassis keeps its course.
+        sensor.xRot = baseSensorX + headPitch * 0.0036F - assembly.xRot * 0.30F
                 + Mth.sin(ageInTicks * 0.021F) * (walk > 0.05F ? 0.035F : 0.06F);
-        sensor.yRot = baseSensorY + netHeadYaw * 0.0016F
+        sensor.yRot = baseSensorY + netHeadYaw * 0.0040F
                 + Mth.sin(ageInTicks * 0.017F) * 0.045F;
         leftSide.zRot = baseLeftZ + Mth.sin(ageInTicks * 0.07F) * 0.018F;
         rightSide.zRot = baseRightZ - Mth.sin(ageInTicks * 0.07F) * 0.018F;
