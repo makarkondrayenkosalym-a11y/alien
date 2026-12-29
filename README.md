@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.4.8
+**Version:** 1.4.9
 
 ## Game setup
 - Minecraft 1.20.1
@@ -55,13 +55,14 @@
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
 - The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
-## Cinematic adaptive gait (1.4.8)
-- The heavy walking cadence is distance-aware: close approach slows to a careful, deliberate step, while distant pursuit smoothly accelerates into a faster march.
-- Gait rate ramps gradually instead of snapping between speeds. Hard turns temporarily slow the cadence so the large chassis can swing around without looking like it is skating sideways.
-- At maximum pursuit cadence the six legs complete their alternating cycle about 1.58× faster than the base 104-tick walk. Horizontal chassis movement limits scale with the same cadence, but the body is still advanced only from the planted-foot solver.
-- Fast movement adds more foot clearance, stronger knee recovery, more pronounced body roll and forward counter-rock. The sensor counter-rotates to keep its upper assembly comparatively steady.
-- Server gait rate is synchronized to the client. Rendered foot cycles and planted-foot IK use that same rate, so acceleration changes the actual step rhythm instead of merely making the body slide faster.
-- The 58% support hand-off, 4.8-block stride, world-space planted feet, surface graph and conservative fallback remain in place.
+## Sequential six-leg wave gait (1.4.9)
+- The old paired tripod pattern has been replaced with a rear-to-front metachronal wave: rear-left, rear-right, middle-left, middle-right, front-left, front-right.
+- Only one leg enters its swing phase at a time. The other five remain in stance, carrying the chassis while the lifted leg reaches forward and plants.
+- Each foot stays planted for 84% of the gait cycle; the six phase offsets are spaced 60 degrees apart, leaving a short full-support hand-off rather than overlapping swing legs.
+- The gait wave travels along the body like a coordinated multi-limbed creature rather than lifting three legs together.
+- Server support calculations use the five planted world-space feet when solving the next body position and the next foot landing target.
+- The adaptive 1.58× pursuit cadence remains: distant pursuit speeds up the one-by-one wave, close approach slows it, and sharp turns reduce cadence.
+- Client animation, collision-surface sampling and server gait share the same six phase offsets and 84% stance interval.
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
 - It detects and pursues the nearest non-spectating player within 192 blocks, moving toward the player's actual position and stopping roughly 7.5 horizontal blocks away; player facing direction no longer sends the walker behind the player.
@@ -80,4 +81,4 @@
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.8\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.9\`.
