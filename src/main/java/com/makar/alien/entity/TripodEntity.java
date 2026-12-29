@@ -3,28 +3,33 @@ package com.makar.alien.entity;
 import com.makar.alien.AlienMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
 
 /**
- * Mechanical walker deliberately inherits from IronGolem so mob-material systems
- * can identify it as a golem. Its own AI follows nearby players without attacking them.
+ * Giant mechanical walker. It inherits IronGolem so material systems can classify it as a golem.
+ * It wanders through loaded terrain and stalks nearby players without attacking them.
  */
 public final class TripodEntity extends IronGolem {
-    private static final double FOLLOW_RANGE_BLOCKS = 72.0D;
-    private static final double STOP_FOLLOWING_SQR = 64.0D; // keep a respectful 8-block gap
+    private static final double PLAYER_SEARCH_RANGE = 144.0D;
+    private static final double STOP_DISTANCE = 12.0D;
+    private static final double STOP_DISTANCE_SQR = STOP_DISTANCE * STOP_DISTANCE;
     private int hornCooldown = 20 * 18;
     private int stepCounter;
 
@@ -39,7 +44,7 @@ public final class TripodEntity extends IronGolem {
                 .add(Attributes.MOVEMENT_SPEED, 0.18D)
                 .add(Attributes.ATTACK_DAMAGE, 30.0D)
                 .add(Attributes.ARMOR, 22.0D)
-                .add(Attributes.FOLLOW_RANGE, 96.0D)
+                .add(Attributes.FOLLOW_RANGE, 160.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D);
     }
 
@@ -47,9 +52,14 @@ public final class TripodEntity extends IronGolem {
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new FollowPlayerGoal(this));
-        this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 48.0F));
+        this.goalSelector.addGoal(5, new LongPatrolGoal(this));
+        this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 64.0F));
         this.goalSelector.addGoal(9, new RandomLookAroundGoal(this));
-        // No melee or target goals: it stalks the player instead of attacking them.
+    }
+
+    @Override
+    protected float getStandingEyeHeight(Pose pose, EntityDimensions dimensions) {
+        return dimensions.height * 0.88F;
     }
 
     @Override
@@ -61,18 +71,23 @@ public final class TripodEntity extends IronGolem {
                 this.hornCooldown--;
             }
             if (this.hornCooldown <= 0) {
-                Player nearby = this.level().getNearestPlayer(this, 76.0D);
+                Player nearby = this.level().getNearestPlayer(this, 96.0D);
                 if (nearby != null && nearby.isAlive() && !nearby.isSpectator()
-                        && this.distanceToSqr(nearby) > 144.0D) {
-                    // Long-range horn call; rare enough to feel like an environmental warning.
+                        && horizontalDistanceToSqr(nearby) > 256.0D) {
                     this.playSound(AlienMod.TRIPOD_HORN.get(), 5.0F,
                             0.64F + this.random.nextFloat() * 0.06F);
                     this.hornCooldown = 20 * (48 + this.random.nextInt(32));
                 } else {
-                    this.hornCooldown = 20 * 9;
+                    this.hornCooldown = 20 * 12;
                 }
             }
         }
+    }
+
+    private double horizontalDistanceToSqr(Player player) {
+        double dx = this.getX() - player.getX();
+        double dz = this.getZ() - player.getZ();
+        return dx * dx + dz * dz;
     }
 
     @Override
@@ -92,11 +107,11 @@ public final class TripodEntity extends IronGolem {
 
     @Override
     protected void playStepSound(BlockPos pos, BlockState state) {
-        this.playSound(AlienMod.TRIPOD_STEP.get(), 2.3F,
-                0.72F + this.random.nextFloat() * 0.08F);
+        this.playSound(AlienMod.TRIPOD_STEP.get(), 2.6F,
+                0.68F + this.random.nextFloat() * 0.06F);
         if ((this.stepCounter++ & 1) == 0) {
-            this.playSound(AlienMod.TRIPOD_SERVO.get(), 0.65F,
-                    0.82F + this.random.nextFloat() * 0.10F);
+            this.playSound(AlienMod.TRIPOD_SERVO.get(), 0.82F,
+                    0.78F + this.random.nextFloat() * 0.08F);
         }
     }
 
@@ -112,9 +127,9 @@ public final class TripodEntity extends IronGolem {
 
         @Override
         public boolean canUse() {
-            Player candidate = this.walker.level().getNearestPlayer(this.walker, FOLLOW_RANGE_BLOCKS);
+            Player candidate = this.walker.level().getNearestPlayer(this.walker, PLAYER_SEARCH_RANGE);
             if (candidate == null || !candidate.isAlive() || candidate.isSpectator()
-                    || this.walker.distanceToSqr(candidate) <= STOP_FOLLOWING_SQR) {
+                    || this.walker.horizontalDistanceToSqr(candidate) <= STOP_DISTANCE_SQR) {
                 return false;
             }
             this.target = candidate;
@@ -124,8 +139,9 @@ public final class TripodEntity extends IronGolem {
         @Override
         public boolean canContinueToUse() {
             return this.target != null && this.target.isAlive() && !this.target.isSpectator()
-                    && this.walker.distanceToSqr(this.target) > STOP_FOLLOWING_SQR
-                    && this.walker.distanceToSqr(this.target) < FOLLOW_RANGE_BLOCKS * FOLLOW_RANGE_BLOCKS;
+                    && this.walker.horizontalDistanceToSqr(this.target) > STOP_DISTANCE_SQR
+                    && this.walker.horizontalDistanceToSqr(this.target)
+                    < PLAYER_SEARCH_RANGE * PLAYER_SEARCH_RANGE;
         }
 
         @Override
@@ -138,19 +154,80 @@ public final class TripodEntity extends IronGolem {
             if (this.target == null) {
                 return;
             }
-            this.walker.getLookControl().setLookAt(this.target, 25.0F, 25.0F);
-            double distanceSqr = this.walker.distanceToSqr(this.target);
-            if (distanceSqr <= 100.0D) {
-                this.walker.getNavigation().stop();
-            } else if (this.repathDelay-- <= 0) {
-                this.repathDelay = 8;
-                this.walker.getNavigation().moveTo(this.target, 0.92D);
+
+            this.walker.getLookControl().setLookAt(this.target, 22.0F, 18.0F);
+            if (this.repathDelay-- > 0) {
+                return;
             }
+            this.repathDelay = 12;
+
+            // Stalk from behind rather than trying to stand directly inside the player.
+            Vec3 look = this.target.getLookAngle();
+            Vec3 horizontalLook = new Vec3(look.x, 0.0D, look.z);
+            if (horizontalLook.lengthSqr() > 0.0001D) {
+                horizontalLook = horizontalLook.normalize();
+            }
+            Vec3 destination = this.target.position().subtract(horizontalLook.scale(13.0D));
+            this.walker.getNavigation().moveTo(destination.x, destination.y, destination.z, 0.95D);
         }
 
         @Override
         public void stop() {
             this.target = null;
+            this.walker.getNavigation().stop();
+        }
+    }
+
+    private static final class LongPatrolGoal extends Goal {
+        private final TripodEntity walker;
+        private Vec3 destination;
+        private int repathDelay;
+        private int patrolTicks;
+
+        private LongPatrolGoal(TripodEntity walker) {
+            this.walker = walker;
+            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (this.walker.level().getNearestPlayer(this.walker, PLAYER_SEARCH_RANGE) != null) {
+                return false;
+            }
+            // Do not jitter around every tick; wait before choosing the next long patrol route.
+            if (this.walker.getRandom().nextInt(100) != 0) {
+                return false;
+            }
+            this.destination = DefaultRandomPos.getPos(this.walker, 48, 16);
+            return this.destination != null;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return this.destination != null && this.patrolTicks < 900
+                    && !this.walker.getNavigation().isDone()
+                    && this.walker.level().getNearestPlayer(this.walker, PLAYER_SEARCH_RANGE) == null;
+        }
+
+        @Override
+        public void start() {
+            this.repathDelay = 0;
+            this.patrolTicks = 0;
+        }
+
+        @Override
+        public void tick() {
+            this.patrolTicks++;
+            if (this.repathDelay-- <= 0 && this.destination != null) {
+                this.repathDelay = 30;
+                this.walker.getNavigation().moveTo(
+                        this.destination.x, this.destination.y, this.destination.z, 0.62D);
+            }
+        }
+
+        @Override
+        public void stop() {
+            this.destination = null;
             this.walker.getNavigation().stop();
         }
     }

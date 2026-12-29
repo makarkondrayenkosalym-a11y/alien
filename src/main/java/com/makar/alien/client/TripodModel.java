@@ -30,14 +30,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
-    private static final float MODEL_SCALE = 4.2F;
-    // The raw foot plane is +132.67 model units; LivingEntityRenderer then shifts the model up by 1.501 blocks (-24.016 units).
-    // This offset compensates for that vanilla renderer translation, placing the lowest foot face on the entity's ground Y.
-    private static final float ROOT_Y = -108.65F;
+    private static final float MODEL_SCALE = 8.4F; // doubled visual scale
+    // At 8.4x the calculated foot plane is 265.34 model units.
+    // Compensate for the vanilla 1.501-block LivingEntityRenderer translation (24.016 model units).
+    private static final float ROOT_Y = -241.324F;
 
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
-    // True alternating tripod gait: left-front/right-middle/left-rear alternate with the opposite diagonal set.
-    private static final float[] LEG_PHASE = {Mth.PI, 0.0F, Mth.PI, 0.0F, 0.0F, Mth.PI};
+    // Three sequential tripod phases. The six authored leg groups move as three coordinated pairs.
+    private static final float TWO_THIRDS_PI = Mth.TWO_PI / 3.0F;
+    private static final float[] LEG_PHASE = {0.0F, TWO_THIRDS_PI, TWO_THIRDS_PI * 2.0F,
+            0.0F, TWO_THIRDS_PI, TWO_THIRDS_PI * 2.0F};
     // z-rotation sign lifts each authored foot away from the ground on its swing phase.
     private static final float[] LEG_LIFT_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
     private static final float[] LEG_SIDE_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
@@ -243,18 +245,20 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
         float walk = Mth.clamp(limbSwingAmount, 0.0F, 1.0F);
-        float cycle = limbSwing * 0.72F;
+        float cycle = limbSwing * 0.48F;
         float idle = Mth.sin(ageInTicks * 0.035F);
 
-        // A small chassis counter-bob makes the legs look load-bearing without pulling the planted feet far off the floor.
-        assembly.y = ROOT_Y + idle * 0.10F + (1.0F - Mth.cos(cycle * 2.0F)) * 0.22F * walk;
-        assembly.xRot = Mth.sin(cycle) * 0.012F * walk;
-        assembly.zRot = Mth.cos(cycle * 0.5F) * 0.009F * walk;
+        // A towering, aquatic-feeling chassis rolls over the current support pair rather than bouncing like a horse.
+        float slowSway = Mth.sin(ageInTicks * 0.018F);
+        assembly.y = ROOT_Y + idle * 0.18F + (1.0F - Mth.cos(cycle * 3.0F)) * 0.42F * walk;
+        assembly.xRot = (Mth.sin(cycle) * 0.035F + slowSway * 0.012F) * walk;
+        assembly.zRot = (Mth.sin(cycle * 0.5F) * 0.026F + Mth.sin(ageInTicks * 0.013F) * 0.008F);
 
-        sensor.xRot = baseSensorX + headPitch * 0.0014F + Mth.sin(ageInTicks * 0.021F) * 0.025F;
-        sensor.yRot = baseSensorY + netHeadYaw * 0.0018F + Mth.sin(ageInTicks * 0.017F) * 0.035F;
-        leftSide.zRot = baseLeftZ + Mth.sin(ageInTicks * 0.07F) * 0.012F;
-        rightSide.zRot = baseRightZ - Mth.sin(ageInTicks * 0.07F) * 0.012F;
+        sensor.xRot = baseSensorX + headPitch * 0.0012F
+                + Mth.sin(ageInTicks * 0.021F) * (walk > 0.05F ? 0.035F : 0.06F);
+        sensor.yRot = baseSensorY + netHeadYaw * 0.0016F + Mth.sin(ageInTicks * 0.017F) * 0.045F;
+        leftSide.zRot = baseLeftZ + Mth.sin(ageInTicks * 0.07F) * 0.018F;
+        rightSide.zRot = baseRightZ - Mth.sin(ageInTicks * 0.07F) * 0.018F;
 
         for (int i = 0; i < legs.length; i++) {
             float step = (cycle + LEG_PHASE[i]) % Mth.TWO_PI;
@@ -262,30 +266,34 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 step += Mth.TWO_PI;
             }
 
-            // Two diagonal tripods alternate. Each foot spends most of its cycle in planted stance,
-            // then lifts, reaches forward and makes a small probing motion before touching down.
-            final float stanceEnd = 4.18F; // about two thirds of the cycle
+            // Each pair performs a long, deliberate three-beat step: planted load, recovery lift, reach, then a probing touchdown.
+            final float stanceEnd = 4.05F;
             float stride;
             float lift;
             float probe;
             if (step < stanceEnd) {
                 float stance = step / stanceEnd;
-                stride = 0.26F - stance * 0.52F;
-                lift = Mth.sin(stance * Mth.PI) * 0.012F;
+                stride = 0.34F - stance * 0.68F;
+                lift = Mth.sin(stance * Mth.PI) * 0.018F;
                 probe = 0.0F;
             } else {
                 float swing = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
                 float eased = swing * swing * (3.0F - 2.0F * swing);
-                stride = -0.26F + eased * 0.52F;
+                stride = -0.34F + eased * 0.68F;
                 lift = Mth.sin(swing * Mth.PI);
-                float touch = Mth.clamp((swing - 0.68F) / 0.32F, 0.0F, 1.0F);
+                float touch = Mth.clamp((swing - 0.56F) / 0.44F, 0.0F, 1.0F);
                 probe = touch * touch * (3.0F - 2.0F * touch);
             }
 
-            // Separate axes give every feeler its own forward reach, outward search and downward plant.
-            legs[i].xRot = baseLegX[i] + (stride * 0.34F + probe * 0.055F) * walk;
-            legs[i].yRot = baseLegY[i] + LEG_SIDE_SIGN[i] * (0.025F + probe * 0.075F) * walk;
-            legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * (lift * 0.24F + probe * 0.035F) * walk;
+            // When standing, the limbs still sample the air one after another like articulated feelers.
+            float idleProbe = (1.0F - walk) * Math.max(0.0F,
+                    Mth.sin(ageInTicks * 0.021F + i * 1.85F)) * 0.025F;
+
+            legs[i].xRot = baseLegX[i] + (stride * 0.42F + probe * 0.075F + idleProbe * 0.55F) * walk
+                    + idleProbe;
+            legs[i].yRot = baseLegY[i] + LEG_SIDE_SIGN[i] * (0.035F + probe * 0.095F + idleProbe * 0.25F);
+            legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * (lift * 0.39F + probe * 0.055F + idleProbe * 0.5F) * walk
+                    + LEG_LIFT_SIGN[i] * idleProbe * 0.5F;
         }
     }
 }

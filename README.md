@@ -1,29 +1,33 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.2.3
+**Version:** 1.2.4
 
 ## Game setup
 - Minecraft 1.20.1
 - Forge 47.2.0
 - Java 17
 - Spawn command: `/summon alien:tripod`
-- The entity inherits from Minecraft's `IronGolem` class and uses the same `MobCategory.MISC` category as the vanilla iron golem, so it is not registered as a hostile monster.
-- To make every Visceral part bloodless, open `K → Mobs and weapons`, select `alien:tripod`, and set the head, body, and all six legs to the `Metal` material. On old Visceral profiles, also turn `Limb loss` and `Dismemberment` off; those two values may persist from an older config.
-- It follows nearby players at a measured distance and does not attack them.
+- The entity inherits from Minecraft's `IronGolem` class and uses `MobCategory.MISC`.
+- Visual model scale doubled from 4.2× to 8.4×. The narrow collision core remains 2.2 blocks wide to let players approach the legs; its height is 34 blocks to cover the enlarged model.
 
-## Model skeleton and movement
+## Movement and player search
+- When no player is nearby, it chooses long patrol destinations 48 blocks away through loaded terrain.
+- It detects and follows the nearest non-spectating player within 144 horizontal blocks, approaching from behind and stopping roughly 12 blocks away.
+- The six authored leg groups move through three sequential, paired tripod phases: planted load, recovery lift, long reach and probing touchdown. The high chassis rolls and sways rather than bobbing like an ordinary quadruped.
+- When idle, the legs continue small staggered feeler/probe movements and the head scans slowly.
+- Player searching and patrol happen only while the entity's chunk is loaded; Minecraft does not tick entities across unloaded chunks or teleport them across the world.
+
+## Model skeleton
 - Uses the exact user-supplied `model-source/exxe.bbmodel` with 112 cube elements and 13 groups.
-- The redundant `bone5` wrapper is flattened into the main torso because the two pivots and rotations are identical. All six leg bones are now direct children of the torso bone, preserving world-space geometry while improving ragdoll attachment.
-- Six-leg movement alternates diagonal tripod support sets. Each leg has its own stance, lift, reach, outward sweep and a small touchdown probe. This is a bone-driven approximation rather than terrain-raycast inverse kinematics.
-- Collision box remains narrow so the player can approach between the legs.
+- The redundant `bone5` wrapper is flattened into the torso because both pivots and rotations are identical. All six leg bones are direct children of the torso bone for better ragdoll attachment.
+- The model uses doubled coordinates and a recalculated ground offset to keep the feet on the terrain.
 
-## Mechanical sound design
-- The build generates original long-range horn, heavy metallic steps, servo movement, metallic impact and shutdown sounds as Vorbis OGG resources. These are original mod sounds, not audio extracted from the film.
-- GitHub Actions installs ffmpeg and the Python audio-generation dependencies before packaging the mod.
-\n## Visceral compatibility
-- The entity now extends `IronGolem` so Visceral can recognise it through the golem class rather than treating it as an ordinary flesh-based monster.
-- The `visceral:no_ragdoll` tag is not used; the corpse remains enabled.
-- Visceral 1.1.2 keeps existing limb-loss config values. If an old profile still has limb loss enabled, turn **Limb loss** and **Dismemberment** off in its K menu. The torso now directly parents all six legs, so their ragdoll skeleton does not depend on the removed wrapper bone.
+## Mechanical sounds
+- Build-generated original long-range horn, heavy metallic steps, servo movement, metallic impact and shutdown sounds. These are original mod sounds and are not ripped from the film.
+
+## Visceral compatibility
+- The entity inherits from `IronGolem` so material systems can identify it as a golem, but the entity remains corpse/ragdoll enabled.
+- To suppress blood, set the head, body and all six legs to `Metal` in Visceral's `K → Mobs and weapons` screen. On old profiles, also turn off `Limb loss` and `Dismemberment` if previously enabled.
 
 ## Build
-GitHub Actions runs `gradle --no-daemon build` on Java 17 and uploads `Alien-Hexapod-1.2.3`.
+GitHub Actions runs `gradle --no-daemon build` on Java 17 and uploads `Alien-Hexapod-1.2.4`.
