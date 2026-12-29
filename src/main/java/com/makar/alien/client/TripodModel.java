@@ -920,8 +920,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 baseKneeZ[index], baseKneeRotY[index], baseKneeX[index]);
         Quaternionf baseFoot = new Quaternionf().rotationZYX(
                 baseFootZ[index], baseFootRotY[index], baseFootX[index]);
-        Quaternionf baseFull = new Quaternionf(baseHip).mul(baseKnee).mul(baseFoot);
-
         Vector3f firstLink = new Vector3f(baseKneePosX[index], baseKneeY[index], baseKneePosZ[index]);
         Vector3f secondLink = new Vector3f(baseFootPosX[index], baseFootPosY[index], baseFootPosZ[index]);
         float firstLength = firstLink.length();
@@ -991,8 +989,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         Quaternionf solvedParent = new Quaternionf(solvedHip).mul(solvedKnee);
         Vector3f desiredLowerInFoot = new Quaternionf(solvedParent).invert()
                 .transform(new Vector3f(lowerLink));
+        Vector3f desiredAfterBaseFoot = new Quaternionf(baseFoot).invert()
+                .transform(desiredLowerInFoot);
         Quaternionf footDelta = new Quaternionf().rotationTo(
-                new Vector3f(secondLink).normalize(), desiredLowerInFoot.normalize());
+                new Vector3f(secondLink).normalize(), desiredAfterBaseFoot.normalize());
         Quaternionf solvedFoot = new Quaternionf(baseFoot).mul(footDelta);
 
         applyPartRotation(legs[index], solvedHip);
