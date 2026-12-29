@@ -53,8 +53,8 @@ tasks.register('generateTripodTexture') {
             g.setClip(ox, oy, 512, 512)
             float[] stops = [0.0F, 0.18F, 0.34F, 0.47F, 0.55F, 0.76F, 1.0F] as float[]
             g.setPaint(new java.awt.LinearGradientPaint(
-                    new java.awt.geom.Point2D.Float(ox + 12.0F, oy + 10.0F),
-                    new java.awt.geom.Point2D.Float(ox + 500.0F, oy + 490.0F),
+                    new java.awt.geom.Point2D.Double(ox + 12.0F, oy + 10.0F),
+                    new java.awt.geom.Point2D.Double(ox + 500.0F, oy + 490.0F),
                     stops, tones))
             g.fillRect(ox, oy, 512, 512)
 
@@ -69,8 +69,8 @@ tasks.register('generateTripodTexture') {
                     new java.awt.Color(255, 255, 255, 0)
             ] as java.awt.Color[]
             g.setPaint(new java.awt.LinearGradientPaint(
-                    new java.awt.geom.Point2D.Float(ox + 58.0F, oy + 18.0F),
-                    new java.awt.geom.Point2D.Float(ox + 410.0F, oy + 500.0F),
+                    new java.awt.geom.Point2D.Double(ox + 58.0F, oy + 18.0F),
+                    new java.awt.geom.Point2D.Double(ox + 410.0F, oy + 500.0F),
                     sheenStops, sheenColors))
             g.fillRect(ox, oy, 512, 512)
 
