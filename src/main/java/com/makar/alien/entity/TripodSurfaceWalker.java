@@ -34,8 +34,8 @@ public final class TripodSurfaceWalker {
             Mth.TWO_PI * (4.0F / 6.0F), 0.0F, Mth.TWO_PI * (1.0F / 6.0F)
     };
 
-    // The new tripod lands before the old one lifts, giving the chassis a visible weight-transfer window.
-    // 84% stance leaves a single 16%-cycle swing window for each of the six phase-offset legs.\n    private static final float STANCE_FRACTION = 0.84F;
+    // 84% stance leaves a single 16%-cycle swing window for each of the six phase-offset legs.
+    private static final float STANCE_FRACTION = 0.84F;
     private static final float STRIDE_LENGTH = 4.8F;
     public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.78F;
