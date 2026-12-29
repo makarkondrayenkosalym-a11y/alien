@@ -205,20 +205,26 @@ public final class TripodEntity extends IronGolem {
         @Override
         public boolean canContinueToUse() {
             return this.destination != null && this.patrolTicks < 900
-                    && !this.walker.getNavigation().isDone()
+                    && this.walker.distanceToSqr(this.destination) > 16.0D
                     && this.walker.level().getNearestPlayer(this.walker, PLAYER_SEARCH_RANGE) == null;
         }
 
         @Override
         public void start() {
-            this.repathDelay = 0;
+            this.repathDelay = 30;
             this.patrolTicks = 0;
+            if (this.destination != null) {
+                this.walker.getNavigation().moveTo(
+                        this.destination.x, this.destination.y, this.destination.z, 0.62D);
+            }
         }
 
         @Override
         public void tick() {
             this.patrolTicks++;
-            if (this.repathDelay-- <= 0 && this.destination != null) {
+            if (this.repathDelay-- <= 0 && this.destination != null
+                    && this.walker.getNavigation().isDone()
+                    && this.walker.distanceToSqr(this.destination) > 16.0D) {
                 this.repathDelay = 30;
                 this.walker.getNavigation().moveTo(
                         this.destination.x, this.destination.y, this.destination.z, 0.62D);
