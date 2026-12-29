@@ -77,6 +77,7 @@ public final class TripodSurfaceWalker {
         route = Collections.emptyList();
         routeIndex = 0;
         routeCooldown = 0;
+        entity.setWalkerMotion(gaitPhase, false);
     }
 
     public boolean isMoving() {
@@ -98,6 +99,7 @@ public final class TripodSurfaceWalker {
         }
 
         if (destination == null) {
+            entity.setWalkerMotion(gaitPhase, false);
             return;
         }
 
@@ -109,6 +111,7 @@ public final class TripodSurfaceWalker {
             routeCooldown = 45;
         }
         if (route.isEmpty()) {
+            entity.setWalkerMotion(gaitPhase, false);
             return;
         }
 
@@ -136,6 +139,7 @@ public final class TripodSurfaceWalker {
 
         gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
         updateFootCycle(waypoint.y);
+        entity.setWalkerMotion(gaitPhase, true);
         Vec3 supportedBody = calculateBodyFromSupport();
         if (supportedBody == null) {
             stuckTicks++;
@@ -191,7 +195,7 @@ public final class TripodSurfaceWalker {
             float phase = PHASE[i] % Mth.TWO_PI;
             float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
             float stanceProgress = phase < stanceEnd ? phase / stanceEnd : 0.5F;
-            float strideLocalZ = -STRIDE_LENGTH * 0.5F + stanceProgress * STRIDE_LENGTH;
+            float strideLocalZ = STRIDE_LENGTH * 0.5F - stanceProgress * STRIDE_LENGTH;
             Vec3 offset = rotatedFootOffset(i, strideLocalZ);
             double x = baseX + offset.x;
             double z = baseZ + offset.z;
@@ -245,7 +249,8 @@ public final class TripodSurfaceWalker {
                 Vec3 baseOffset = rotatedFootOffset(i, 0.0F);
                 float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
                 Vec3 forward = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
-                Vec3 proposed = supportBody.add(baseOffset).add(forward.scale(STRIDE_LENGTH * 0.90D));
+                // The next planted position is the leading end of the stance sweep.
+                Vec3 proposed = supportBody.add(baseOffset).add(forward.scale(STRIDE_LENGTH * 0.5D));
                 swingTargets[i] = sampleLandingSurface(proposed.x, proposed.z, preferredLandingY);
                 if (swingTargets[i] == null) {
                     swingTargets[i] = new Vec3(proposed.x, supportBody.y, proposed.z);
@@ -292,7 +297,7 @@ public final class TripodSurfaceWalker {
             }
 
             // During stance, the foot stays fixed in world space while the hip passes over it.
-            float strideLocalZ = -STRIDE_LENGTH * 0.5F + progress[i] * STRIDE_LENGTH;
+            float strideLocalZ = STRIDE_LENGTH * 0.5F - progress[i] * STRIDE_LENGTH;
             Vec3 offset = rotatedFootOffset(i, strideLocalZ);
             sumX += footAnchors[i].x - offset.x;
             sumY += footAnchors[i].y;
