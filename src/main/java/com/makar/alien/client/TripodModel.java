@@ -930,9 +930,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 localX - assembly.x,
                 localY - assembly.y,
                 localZ - assembly.z);
-        Quaternionf assemblyRotation = new Quaternionf().rotationZYX(
-                assembly.zRot, assembly.yRot, assembly.xRot);
-        assemblyRotation.invert().transform(targetInAssembly);
+        Quaternionf inverseAssemblyRotation = new Quaternionf().rotationZYX(
+                assembly.zRot, assembly.yRot, assembly.xRot).invert();
+        inverseAssemblyRotation.transform(targetInAssembly);
 
         Vector3f hipPosition = new Vector3f(legs[index].x, legs[index].y, legs[index].z);
         Vector3f targetFromHip = targetInAssembly.sub(hipPosition);
@@ -958,9 +958,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float localSlopeZ = sin * worldSlopeX + cos * worldSlopeZ;
         Vector3f lowerLink = new Vector3f(localSlopeX, 1.0F, localSlopeZ)
                 .normalize().mul(lowerLength);
-        Quaternionf assemblyRotation = new Quaternionf().rotationZYX(
-                assembly.zRot, assembly.yRot, assembly.xRot);
-        assemblyRotation.invert().transform(lowerLink);
+        inverseAssemblyRotation.transform(lowerLink);
         Vector3f ankleTargetAssembly = new Vector3f(targetFromHip).sub(lowerLink);
 
         Quaternionf inverseBaseHip = new Quaternionf(baseHip).invert();
@@ -980,7 +978,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // which prevents all six knees from folding into the same central plane.
         Vector3f bendDirection = new Vector3f(LEG_SIDE_SIGN[index], 0.0F, 0.0F);
         bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
-        if (bendDirection.lengthSqr() < 0.0001F) {
+        if (bendDirection.length() < 0.01F) {
             bendDirection.set(0.0F, 0.0F, 1.0F);
             bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
         }
