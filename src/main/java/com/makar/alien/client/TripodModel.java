@@ -33,8 +33,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
     private static final float MODEL_SCALE = 4.2F;
-    // The source model is Y-up around its Blockbench origin; this aligns its six feet to entity ground level.
-    private static final float ROOT_Y = -132.21668F;
+    private static final float LEG_LENGTH_SCALE = 2.0F;
+
+    /*
+     * The old model visibly floated roughly two blocks above the ground in-game.
+     * The native geometry's calculated foot plane is 281.18 model pixels after
+     * the 2x leg extension; this extra +32px compensates the observed renderer
+     * offset and seats the feet on the terrain.
+     */
+    private static final float ROOT_Y = -249.1832F;
+
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
     // Alternating three-leg support groups: 6/9/10, then 7/8/11.
     private static final float[] LEG_PHASE = {0.0F, Mth.PI, Mth.PI, 0.0F, 0.0F, Mth.PI};
@@ -42,7 +50,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private final ModelPart root;
     private final ModelPart assembly;
-    private final ModelPart legAssembly;
     private final ModelPart sensor;
     private final ModelPart leftSide;
     private final ModelPart rightSide;
@@ -59,12 +66,19 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         this.root = root;
         this.assembly = root.getChild("bb_model");
         ModelPart skeleton = assembly.getChild("bone");
-        this.legAssembly = skeleton.getChild("bone5");
+        ModelPart legAssembly = skeleton.getChild("bone5");
         this.sensor = skeleton.getChild("bone2");
         this.leftSide = skeleton.getChild("bone3");
         this.rightSide = skeleton.getChild("bone4");
+
         for (int i = 0; i < LEG_NAMES.length; i++) {
             legs[i] = legAssembly.getChild(LEG_NAMES[i]);
+
+            // The authored lower limbs run along each bone's local Y axis.
+            // Stretch the six existing leg groups around their original pivots;
+            // this preserves the user's joints and doesn't scale the torso.
+            legs[i].yScale = LEG_LENGTH_SCALE;
+
             baseLegX[i] = legs[i].xRot;
             baseLegY[i] = legs[i].yRot;
             baseLegZ[i] = legs[i].zRot;
@@ -102,7 +116,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 addGroup(node.getAsJsonObject(), assembly, rootPivot, true, groups, elements);
             }
         }
-        return LayerDefinition.create(mesh, 1024, 1024);
+        return LayerDefinition.create(mesh, 2048, 2048);
     }
 
     private static JsonObject readOriginalModel() {
@@ -172,7 +186,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float width = (to[0] - from[0]) * MODEL_SCALE;
         float height = (to[1] - from[1]) * MODEL_SCALE;
         float depth = (to[2] - from[2]) * MODEL_SCALE;
-        int[] uv = textureOffset(uuid, groupName);
+        int[] uv = textureOffset(groupName);
 
         CubeListBuilder cube = CubeListBuilder.create().texOffs(uv[0], uv[1])
                 .addBox(x, y, z, width, height, depth, new CubeDeformation(0.0F));
@@ -186,28 +200,22 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         parent.addOrReplaceChild("cube_" + uuid.replace("-", ""), cube, pose);
     }
 
-    /** Each source bone samples its own material quadrant; all face UVs remain inside the opaque 1024 atlas. */
-    private static int[] textureOffset(String uuid, String groupName) {
-        int baseU;
-        int baseV;
-        if ("bone2".equals(groupName)) {          // sensor crown
-            baseU = 512;
-            baseV = 0;
-        } else if ("bone3".equals(groupName) || "bone4".equals(groupName)) { // side emitters
-            baseU = 0;
-            baseV = 512;
-        } else if (groupName.startsWith("bone6") || groupName.startsWith("bone7")
-                || groupName.startsWith("bone8") || groupName.startsWith("bone9")
-                || groupName.startsWith("bone10") || groupName.startsWith("bone11")) { // six legs
-            baseU = 0;
-            baseV = 0;
-        } else {                                   // central hull
-            baseU = 512;
-            baseV = 512;
+    /**
+     * Stable material origins: mirror groups share the same atlas region.
+     * No per-cube random UV offsets, so panels cannot turn into patchwork.
+     */
+    private static int[] textureOffset(String groupName) {
+        if ("bone2".equals(groupName)) { // brighter polished steel head cap and sensor crown
+            return new int[]{1024, 0};
         }
-        int hash = uuid.hashCode();
-        return new int[]{baseU + Math.floorMod(hash, 300),
-                baseV + Math.floorMod(Integer.rotateLeft(hash, 11), 420)};
+        if ("bone3".equals(groupName) || "bone4".equals(groupName)) { // matching side emitters
+            return new int[]{0, 1024};
+        }
+        if (groupName.equals("bone6") || groupName.equals("bone7") || groupName.equals("bone8")
+                || groupName.equals("bone9") || groupName.equals("bone10") || groupName.equals("bone11")) {
+            return new int[]{0, 0}; // all six legs share one seamless dark-steel material
+        }
+        return new int[]{1024, 1024}; // central hull
     }
 
     private static float[] vector(JsonObject object, String property, float[] fallback) {
@@ -227,11 +235,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
         float walk = Mth.clamp(limbSwingAmount, 0.0F, 1.0F);
-        float cycle = limbSwing * 0.48F;
+        float cycle = limbSwing * 0.38F;
         float idle = Mth.sin(ageInTicks * 0.035F);
 
         // Heavy chassis subtly rises and settles; the original leg pivots stay in their authored positions.
-        assembly.y = ROOT_Y + idle * 0.40F;
+        assembly.y = ROOT_Y + idle * 0.28F;
         sensor.xRot = baseSensorX + headPitch * 0.0014F + Mth.sin(ageInTicks * 0.021F) * 0.025F;
         sensor.yRot = baseSensorY + netHeadYaw * 0.0018F + Mth.sin(ageInTicks * 0.017F) * 0.035F;
         leftSide.zRot = baseLeftZ + Mth.sin(ageInTicks * 0.07F) * 0.012F;
@@ -241,10 +249,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float step = cycle + LEG_PHASE[i];
             float swing = Mth.sin(step);
             float lift = Math.max(0.0F, Mth.cos(step));
-            // The authored legs are long along their local Z axis, so X rotation lifts their feet.
-            legs[i].xRot = baseLegX[i] + swing * 0.20F * walk;
-            legs[i].yRot = baseLegY[i] + Mth.cos(step) * 0.045F * walk;
-            legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * lift * 0.035F * walk;
+
+            // Restrained motion keeps this much longer, heavier leg planted for most of its stride.
+            legs[i].xRot = baseLegX[i] + swing * 0.105F * walk;
+            legs[i].yRot = baseLegY[i] + Mth.cos(step) * 0.025F * walk;
+            legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * lift * 0.018F * walk;
         }
     }
 }
