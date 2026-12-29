@@ -43,6 +43,9 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> DATA_WALKING =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Float> DATA_GAIT_RATE =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final float DEFAULT_GAIT_RATE = 0.060415F;
     private int hornCooldown = 20 * 18;
     private int stepCounter;
     private final TripodSurfaceWalker surfaceWalker = new TripodSurfaceWalker(this);
@@ -59,6 +62,7 @@ public final class TripodEntity extends IronGolem {
         super.defineSynchedData();
         this.entityData.define(DATA_GAIT_PHASE, 0.0F);
         this.entityData.define(DATA_WALKING, false);
+        this.entityData.define(DATA_GAIT_RATE, DEFAULT_GAIT_RATE);
     }
 
     public float getWalkerGaitPhase() {
@@ -69,9 +73,18 @@ public final class TripodEntity extends IronGolem {
         return this.entityData.get(DATA_WALKING);
     }
 
+    public float getWalkerGaitRate() {
+        return this.entityData.get(DATA_GAIT_RATE);
+    }
+
     void setWalkerMotion(float phase, boolean moving) {
+        setWalkerMotion(phase, moving, DEFAULT_GAIT_RATE);
+    }
+
+    void setWalkerMotion(float phase, boolean moving, float gaitRate) {
         this.entityData.set(DATA_GAIT_PHASE, phase);
         this.entityData.set(DATA_WALKING, moving);
+        this.entityData.set(DATA_GAIT_RATE, gaitRate);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
