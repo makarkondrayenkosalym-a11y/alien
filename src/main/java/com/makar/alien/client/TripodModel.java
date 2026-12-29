@@ -604,14 +604,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private final float localOffsetZ;
         private final float slopeX;
         private final float slopeZ;
+        private final boolean valid;
 
         private SurfaceContact(float heightDelta, float localOffsetX, float localOffsetZ,
-                               float slopeX, float slopeZ) {
+                               float slopeX, float slopeZ, boolean valid) {
             this.heightDelta = heightDelta;
             this.localOffsetX = localOffsetX;
             this.localOffsetZ = localOffsetZ;
             this.slopeX = slopeX;
             this.slopeZ = slopeZ;
+            this.valid = valid;
         }
     }
 
@@ -767,6 +769,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         }
 
         boolean foundTree = bestTreeScore < Double.MAX_VALUE;
+        boolean foundGround = bestGroundScore < Double.MAX_VALUE;
+        boolean hasSurface = foundTree || foundGround;
         double chosenY = foundTree ? bestTreeY : bestGroundY;
         double chosenX = foundTree ? bestTreeX : bestGroundX;
         double chosenZ = foundTree ? bestTreeZ : bestGroundZ;
@@ -784,7 +788,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float localX = (float) Mth.clamp(cos * deltaX - sin * deltaZ, -0.65D, 0.65D);
         float localZ = (float) Mth.clamp(sin * deltaX + cos * deltaZ, -0.65D, 0.65D);
         return new SurfaceContact((float) Mth.clamp(chosenY - entityY, -2.5F, 7.5F),
-                localX, localZ, slopeX, slopeZ);
+                localX, localZ, slopeX, slopeZ, hasSurface);
     }
 
     private static double sampleSurfaceHeight(TripodEntity entity, double x, double z, double referenceY) {
@@ -879,16 +883,21 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             double targetX = baseWorldX + forwardX * 2.0D;
             double targetZ = baseWorldZ + forwardZ * 2.0D;
             SurfaceContact targetContact = findFootSurfaceAt(entity, targetX, targetZ, entityY);
-            float contactCos = cos;
-            float contactSin = sin;
-            double landedX = targetX + contactCos * targetContact.localOffsetX
-                    + contactSin * targetContact.localOffsetZ;
-            double landedZ = targetZ - contactSin * targetContact.localOffsetX
-                    + contactCos * targetContact.localOffsetZ;
-            double landedY = entityY + targetContact.heightDelta;
-            cache.swingTargets[index] = new Vec3(landedX, landedY, landedZ);
-            cache.targetSlopeX[index] = targetContact.slopeX;
-            cache.targetSlopeZ[index] = targetContact.slopeZ;
+            if (targetContact.valid) {
+                double landedX = targetX + cos * targetContact.localOffsetX
+                        + sin * targetContact.localOffsetZ;
+                double landedZ = targetZ - sin * targetContact.localOffsetX
+                        + cos * targetContact.localOffsetZ;
+                double landedY = entityY + targetContact.heightDelta;
+                cache.swingTargets[index] = new Vec3(landedX, landedY, landedZ);
+                cache.targetSlopeX[index] = targetContact.slopeX;
+                cache.targetSlopeZ[index] = targetContact.slopeZ;
+            } else {
+                // Never invent an airborne landing. Keep the last confirmed support point.
+                cache.swingTargets[index] = cache.swingStarts[index];
+                cache.targetSlopeX[index] = cache.surfaceSlopeX[index];
+                cache.targetSlopeZ[index] = cache.surfaceSlopeZ[index];
+            }
         } else if (!isSwing && cache.swinging[index]) {
             cache.footAnchors[index] = cache.swingTargets[index];
             cache.surfaceSlopeX[index] = cache.targetSlopeX[index];
