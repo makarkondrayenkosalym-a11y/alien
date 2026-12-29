@@ -153,7 +153,7 @@ processResources {
             mod_license: 'All Rights Reserved',
             mod_version: project.version,
             mod_authors: 'Makar',
-            mod_description: 'A colossal three-legged alien walker using the user's dedicated Blockbench model.'
+            mod_description: 'A colossal three-legged alien walker using a dedicated Blockbench model.'
     ]
     inputs.properties replaceProperties
     filesMatching(['META-INF/mods.toml']) { expand replaceProperties }
