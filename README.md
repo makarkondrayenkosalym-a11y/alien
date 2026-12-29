@@ -1,12 +1,13 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.4.4
+**Version:** 1.4.5
 
 ## Game setup
 - Minecraft 1.20.1
 - Forge 47.2.0
 - Java 17
 - Spawn command: \`/summon alien:tripod\`
+- Adds the missing inventory model for the tripod spawn egg, using the vanilla spawn-egg template.
 - The entity inherits from Minecraft's \`IronGolem\` class and uses \`MobCategory.MISC\`.
 - Visual model scale: 9.0×. The rendered walker is roughly 36 blocks tall. Its registered selection/collision bounds now cover a 12-block-wide × 36-block-tall silhouette, replacing the old 2.2 × 3.6 core that made the visible legs and upper body impossible to target consistently.
 
@@ -51,6 +52,9 @@
 - If the 3D surface graph temporarily cannot connect the current position to the destination, the walker attempts a slow ground-following step. Every fallback step requires a sampled collision surface, a small height change and a clear central chassis; it will not cross gaps, solid walls or unloaded chunks.
 - Entity dimensions are 12 × 36 blocks, covering the full visible body and the six-leg footprint for F3+B, picking and projectile/entity hit tests. The renderer shadow radius is increased to match the larger silhouette.
 
+## Combat compatibility
+- The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
+- The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
 - It detects and pursues the nearest non-spectating player within 192 blocks, moving toward the player's actual position and stopping roughly 7.5 horizontal blocks away; player facing direction no longer sends the walker behind the player.
@@ -69,4 +73,4 @@
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.4\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.5\`.

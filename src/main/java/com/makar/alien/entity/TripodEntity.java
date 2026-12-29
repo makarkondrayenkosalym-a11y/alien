@@ -79,6 +79,8 @@ public final class TripodEntity extends IronGolem {
                 .add(Attributes.MOVEMENT_SPEED, 0.18D)
                 .add(Attributes.ATTACK_DAMAGE, 30.0D)
                 .add(Attributes.ARMOR, 22.0D)
+                // Combat integrations query this value while resolving melee and projectile damage.
+                .add(Attributes.ARMOR_TOUGHNESS, 8.0D)
                 .add(Attributes.FOLLOW_RANGE, 192.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
                 // Forge 1.20.1 reads this attribute in LivingEntity.travel; custom mobs must declare it.
