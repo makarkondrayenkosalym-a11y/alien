@@ -256,7 +256,8 @@ public final class TripodSurfaceWalker {
                 Vec3 proposed = supportBody.add(baseOffset).add(forward.scale(STRIDE_LENGTH * 0.5D));
                 swingTargets[i] = sampleLandingSurface(proposed.x, proposed.z, preferredLandingY);
                 if (swingTargets[i] == null) {
-                    swingTargets[i] = new Vec3(proposed.x, supportBody.y, proposed.z);
+                    // A foot cannot transfer weight to an unverified point in the air.
+                    swingTargets[i] = swingStarts[i];
                 }
             }
 
