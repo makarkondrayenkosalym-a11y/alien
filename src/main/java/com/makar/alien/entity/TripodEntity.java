@@ -37,6 +37,8 @@ public final class TripodEntity extends IronGolem {
     public TripodEntity(EntityType<? extends IronGolem> type, Level level) {
         super(type, level);
         this.xpReward = 28;
+        // Let ground navigation clear roots and ordinary ledges without forcing a jumpy gait.
+        this.setMaxUpStep(1.75F);
     }
 
     public static AttributeSupplier.Builder createAttributes() {

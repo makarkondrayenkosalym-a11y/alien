@@ -559,6 +559,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private final float[] heightDelta = new float[6];
         private final float[] localOffsetX = new float[6];
         private final float[] localOffsetZ = new float[6];
+        private final float[] targetHeightDelta = new float[6];
+        private final float[] targetOffsetX = new float[6];
+        private final float[] targetOffsetZ = new float[6];
+        private boolean initialized;
     }
 
     private static final class SurfaceContact {
@@ -576,22 +580,39 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private SurfaceCache getSurfaceCache(TripodEntity entity) {
         long bucket = entity.tickCount / 3L;
         SurfaceCache cache = surfaceCache.computeIfAbsent(entity.getId(), ignored -> new SurfaceCache());
-        if (cache.tickBucket == bucket) {
-            return cache;
+        if (cache.tickBucket != bucket) {
+            for (int i = 0; i < legs.length; i++) {
+                SurfaceContact contact = findFootSurface(entity, i);
+                cache.targetHeightDelta[i] = contact.heightDelta;
+                cache.targetOffsetX[i] = contact.localOffsetX;
+                cache.targetOffsetZ[i] = contact.localOffsetZ;
+
+                if (!cache.initialized) {
+                    cache.heightDelta[i] = contact.heightDelta;
+                    cache.localOffsetX[i] = contact.localOffsetX;
+                    cache.localOffsetZ[i] = contact.localOffsetZ;
+                }
+            }
+            cache.initialized = true;
+            cache.tickBucket = bucket;
+
+            // A renderer instance is shared by entities; keep the cache bounded in crowded test worlds.
+            if (surfaceCache.size() > 32) {
+                surfaceCache.entrySet().removeIf(entry -> entry.getKey() != entity.getId()
+                        && entity.tickCount - (int) (entry.getValue().tickBucket * 3L) > 100);
+            }
         }
 
+        // Collision shapes are sampled every three game ticks, while the visible joints ease
+        // toward those targets on each render frame to eliminate small terrain-contact snaps.
         for (int i = 0; i < legs.length; i++) {
-            SurfaceContact contact = findFootSurface(entity, i);
-            cache.heightDelta[i] = contact.heightDelta;
-            cache.localOffsetX[i] = contact.localOffsetX;
-            cache.localOffsetZ[i] = contact.localOffsetZ;
-        }
-        cache.tickBucket = bucket;
-
-        // A renderer instance is shared by entities; keep the cache bounded in crowded test worlds.
-        if (surfaceCache.size() > 32) {
-            surfaceCache.entrySet().removeIf(entry -> entry.getKey() != entity.getId()
-                    && entity.tickCount - (int) (entry.getValue().tickBucket * 3L) > 100);
+            float heightRate = cache.targetHeightDelta[i] > cache.heightDelta[i] ? 0.22F : 0.28F;
+            cache.heightDelta[i] = Mth.lerp(heightRate,
+                    cache.heightDelta[i], cache.targetHeightDelta[i]);
+            cache.localOffsetX[i] = Mth.lerp(0.24F,
+                    cache.localOffsetX[i], cache.targetOffsetX[i]);
+            cache.localOffsetZ[i] = Mth.lerp(0.24F,
+                    cache.localOffsetZ[i], cache.targetOffsetZ[i]);
         }
         return cache;
     }
@@ -653,9 +674,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
                     boolean treeSurface = state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES);
                     if (treeSurface && deltaY > 0.35D) {
-                        // When a trunk or branch is directly under a foot, prefer its highest
-                        // reachable support top so the leg visibly climbs onto the tree.
-                        double score = horizontalSqr * 2.0D + (7.5D - deltaY) * 0.018D;
+                        // Prefer the nearest reachable branch, not the highest leaf surface in
+                        // range. This avoids sudden full-extension snaps through canopy layers.
+                        double score = horizontalSqr * 2.4D + deltaY * 0.16D
+                                + Math.max(0.0D, deltaY - 3.0D) * 0.12D;
                         if (score < bestTreeScore) {
                             bestTreeScore = score;
                             bestTreeY = surfaceY;
@@ -703,15 +725,22 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
         float walk = Mth.clamp(limbSwingAmount, 0.0F, 1.0F);
-        float cycle = limbSwing * 0.62F;
+        float cycle = limbSwing * 0.56F;
         float idle = Mth.sin(ageInTicks * 0.035F);
         float slowSway = Mth.sin(ageInTicks * 0.018F);
+        SurfaceCache contacts = getSurfaceCache(entity);
 
-        final float stanceEnd = Mth.TWO_PI * 0.64F;
+        // A heavy hexapod keeps each foot planted for most of its cycle.
+        final float stanceEnd = Mth.TWO_PI * 0.68F;
         float supportX = 0.0F;
         float supportZ = 0.0F;
         float supportCount = 0.0F;
         float totalLift = 0.0F;
+        float supportHeight = 0.0F;
+        float heightMomentX = 0.0F;
+        float heightMomentZ = 0.0F;
+        float supportXX = 0.0F;
+        float supportZZ = 0.0F;
 
         // Measure the support triangle before moving the body. The feet that are planted
         // determine a subtle center-of-mass lean rather than an arbitrary sinusoidal roll.
@@ -721,8 +750,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 step += Mth.TWO_PI;
             }
             if (step < stanceEnd) {
-                supportX += FOOT_LOCAL_X[i];
-                supportZ += FOOT_LOCAL_Z[i];
+                float footX = FOOT_LOCAL_X[i];
+                float footZ = FOOT_LOCAL_Z[i];
+                float footHeight = contacts.heightDelta[i];
+                supportX += footX;
+                supportZ += footZ;
+                supportHeight += footHeight;
+                heightMomentX += footX * footHeight;
+                heightMomentZ += footZ * footHeight;
+                supportXX += footX * footX;
+                supportZZ += footZ * footZ;
                 supportCount += 1.0F;
             } else {
                 float swing = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
@@ -732,13 +769,28 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         float supportLeanX = supportCount > 0.0F ? supportX / supportCount : 0.0F;
         float supportLeanZ = supportCount > 0.0F ? supportZ / supportCount : 0.0F;
+        float meanSupportHeight = supportCount > 0.0F ? supportHeight / supportCount : 0.0F;
+        float terrainVarianceX = supportCount > 1.0F
+                ? supportXX - supportX * supportX / supportCount : 1.0F;
+        float terrainVarianceZ = supportCount > 1.0F
+                ? supportZZ - supportZ * supportZ / supportCount : 1.0F;
+        float terrainSlopeX = supportCount > 1.0F
+                ? (heightMomentX - supportX * supportHeight / supportCount)
+                / Math.max(1.0F, terrainVarianceX) : 0.0F;
+        float terrainSlopeZ = supportCount > 1.0F
+                ? (heightMomentZ - supportZ * supportHeight / supportCount)
+                / Math.max(1.0F, terrainVarianceZ) : 0.0F;
         float liftBob = totalLift / legs.length;
 
-        // Heavy chassis: almost no bounce; pitch and roll follow the active support triangle.
-        assembly.y = ROOT_Y + idle * 0.14F + liftBob * 0.10F * walk;
+        // The chassis gently follows the plane formed by the three planted feet instead of
+        // staying perfectly level when one side stands on a ridge, log or raised branch.
+        assembly.y = ROOT_Y + idle * 0.14F + liftBob * 0.08F * walk
+                - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.24F;
         assembly.xRot = Mth.clamp(-supportLeanZ * 0.0045F, -0.018F, 0.018F)
+                + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
                 + (slowSway * 0.008F) * (1.0F - walk);
         assembly.zRot = Mth.clamp(supportLeanX * 0.006F, -0.018F, 0.018F)
+                + Mth.clamp(terrainSlopeX * 0.075F, -0.035F, 0.035F)
                 + Mth.sin(ageInTicks * 0.013F) * 0.006F;
 
         // The sensor scans independently and counteracts a fraction of the body's pitch.
@@ -762,7 +814,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             if (step < stanceEnd) {
                 // A mostly linear planted sweep reduces foot skating while the chassis advances.
                 float stance = step / stanceEnd;
-                stride = 0.30F - stance * 0.60F;
+                stride = 0.27F - stance * 0.54F;
                 lift = 0.0F;
                 touchdown = 0.0F;
                 support = 1.0F;
@@ -770,13 +822,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 // The foot recovers through a high, smooth arc before probing the ground.
                 float swing = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
                 float eased = smoothStep(swing);
-                stride = -0.30F + eased * 0.60F;
+                stride = -0.27F + eased * 0.54F;
                 lift = Mth.sin(swing * Mth.PI);
                 touchdown = smoothStep((swing - 0.72F) / 0.28F);
                 support = 0.0F;
             }
 
-            SurfaceCache contacts = getSurfaceCache(entity);
             float terrainDelta = contacts.heightDelta[i];
             float contactWeight = 1.0F - walk * lift;
             float idleProbe = (1.0F - walk) * Math.max(0.0F,

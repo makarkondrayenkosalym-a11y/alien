@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.2.8
+**Version:** 1.2.9
 
 ## Game setup
 - Minecraft 1.20.1
@@ -19,7 +19,9 @@
 - The gait now uses an alternating three-leg support pattern (left-front/right-middle/left-rear, then the opposite trio), a near-linear planted sweep, an eased lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
 - Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis shifts its pitch and roll subtly toward the currently planted support triangle instead of bouncing like a horse.
 - While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 7.5 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
-- The visible feet use collision-surface adaptation and jointed procedural motion; it is not a full body-climbing pathfinder. Minecraft navigation still chooses the entity's route, so the body does not yet autonomously traverse whole tree canopies.
+- The six surface contacts are sampled every three game ticks and smoothly interpolated on render frames. Raised tree surfaces are scored by reachability and height so the nearest plausible branch wins instead of the highest leaf layer.
+- The chassis makes small pitch/roll corrections from the three planted foot heights, allowing it to lean with a sloped ridge or uneven supports. The planted phase is longer and the stride is slower and shorter for a heavier, more deliberate walk.
+- Ground navigation can step up to 1.75 blocks to clear roots and ordinary ledges. This helps on rough terrain but is not a full body-climbing pathfinder: Minecraft navigation still chooses the route, so the body does not yet autonomously traverse whole tree canopies.
 
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
@@ -39,4 +41,4 @@
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.2.8\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.2.9\`.
