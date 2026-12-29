@@ -86,22 +86,22 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 .texOffs(92, 0).addBox(-1.5F, -16, -1.5F, 3, 17, 3, new CubeDeformation(0)),
                 PartPose.offset(8, -10, 2));
 
-        createLeg(root, "front_left", -17, -16, -0.20F, 0.28F);
-        createLeg(root, "front_right", 17, -16, -0.20F, -0.28F);
-        createLeg(root, "middle_left", -21, 0, 0, 0.34F);
-        createLeg(root, "middle_right", 21, 0, 0, -0.34F);
-        createLeg(root, "rear_left", -17, 16, 0.20F, 0.28F);
-        createLeg(root, "rear_right", 17, 16, 0.20F, -0.28F);
+        createLeg(root, "front_left", -17, -16, -0.20F, 0.0F, 0.28F);
+        createLeg(root, "front_right", 17, -16, -0.20F, 0.0F, -0.28F);
+        createLeg(root, "middle_left", -21, 0, 0.0F, 1.5707963F, 0.34F);
+        createLeg(root, "middle_right", 21, 0, 0.0F, -1.5707963F, -0.34F);
+        createLeg(root, "rear_left", -17, 16, 0.20F, 3.1415927F, 0.28F);
+        createLeg(root, "rear_right", 17, 16, 0.20F, 3.1415927F, -0.28F);
         return LayerDefinition.create(mesh, 256, 128);
     }
 
-    private static void createLeg(PartDefinition root, String name, float x, float z, float xRot, float zRot) {
+    private static void createLeg(PartDefinition root, String name, float x, float z, float xRot, float yRot, float zRot) {
         PartDefinition leg = root.addOrReplaceChild(name, CubeListBuilder.create()
                 .texOffs(92, 0).addBox(-6, 0, -6, 12, 42, 12, new CubeDeformation(0))
                 .texOffs(92, 0).addBox(-9, 8, -8, 18, 19, 16, new CubeDeformation(0))
                 .texOffs(180, 0).addBox(-10, 16, -9, 20, 5, 18, new CubeDeformation(0))
                 .texOffs(68, 72).addBox(-2, 4, -9, 4, 34, 3, new CubeDeformation(0)),
-                PartPose.offsetAndRotation(x, -104, z, xRot, 0, zRot));
+                PartPose.offsetAndRotation(x, -104, z, xRot, yRot, zRot));
         PartDefinition knee = leg.addOrReplaceChild("knee", CubeListBuilder.create()
                 .texOffs(180, 0).addBox(-8, -5, -8, 16, 14, 16, new CubeDeformation(0))
                 .texOffs(68, 72).addBox(-6, -7, -6, 12, 4, 12, new CubeDeformation(0)),
@@ -137,7 +137,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float stride = Mth.cos(step) * walk;
             legs[i].xRot = X_BASE[i] + stride * 0.15F;
             legs[i].zRot = Z_BASE[i] + Mth.sin(step) * 0.075F * walk;
-            knees[i].xRot = 0.08F + Mth.max(0.0F, Mth.sin(step + 0.35F)) * 0.30F * walk;
+            knees[i].xRot = 0.08F + Math.max(0.0F, Mth.sin(step + 0.35F)) * 0.30F * walk;
         }
     }
 }
