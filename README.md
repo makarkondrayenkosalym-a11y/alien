@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.4.9
+**Version:** 1.5.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -55,10 +55,12 @@
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
 - The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
-## Sequential six-leg wave gait (1.4.9)
+## Forward-reaching sequential gait (1.5.0)
 - The old paired tripod pattern has been replaced with a rear-to-front metachronal wave: rear-left, rear-right, middle-left, middle-right, front-left, front-right.
 - Only one leg enters its swing phase at a time. The other five remain in stance, carrying the chassis while the lifted leg reaches forward and plants.
 - Each foot stays planted for 84% of the gait cycle; the six phase offsets are spaced 60 degrees apart, leaving a short full-support hand-off rather than overlapping swing legs.
+- The planted sweep is now oriented in the actual direction of travel. Each leg reaches 3.8 blocks ahead, lifts through a 2.25-block recovery arc, plants, and then lets the five supporting legs pull the chassis forward.
+- Horizontal body movement is resolved mostly along the walker's facing direction, with only a small lateral correction for uneven terrain. This removes sideways support-centroid drift instead of allowing the chassis to skate across the ground.
 - The gait wave travels along the body like a coordinated multi-limbed creature rather than lifting three legs together.
 - Server support calculations use the five planted world-space feet when solving the next body position and the next foot landing target.
 - The adaptive 1.58× pursuit cadence remains: distant pursuit speeds up the one-by-one wave, close approach slows it, and sharp turns reduce cadence.

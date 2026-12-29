@@ -36,8 +36,9 @@ public final class TripodSurfaceWalker {
     };
 
     // 84% stance leaves a single 16%-cycle swing window for each of the six phase-offset legs.
-    private static final float STANCE_FRACTION = 0.84F;
-    private static final float STRIDE_LENGTH = 4.8F;
+    public static final float STANCE_FRACTION = 0.84F;
+    public static final float STRIDE_LENGTH = 7.6F;
+    public static final float STEP_LIFT = 2.25F;
     public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.78F;
     private static final float MAX_GAIT_MULTIPLIER = 1.58F;
@@ -175,17 +176,14 @@ public final class TripodSurfaceWalker {
         }
 
         Vec3 current = entity.position();
-        double dx = supportedBody.x - current.x;
-        double dz = supportedBody.z - current.z;
         double dy = supportedBody.y - current.y;
 
-        // A planted stance triangle advances the body continuously. Vertical movement is
-        // deliberately slower, so climbing happens as a sequence of deliberate foot placements.
-        double horizontalStepLimit = 0.13D * getGaitSpeedMultiplier();
-        double moveX = Mth.clamp(dx * 0.34D, -horizontalStepLimit, horizontalStepLimit);
-        double moveZ = Mth.clamp(dz * 0.34D, -horizontalStepLimit, horizontalStepLimit);
+        // The feet provide forward propulsion; lateral support-centroid noise is damped so
+        // the chassis cannot appear to skate sideways while the legs reach and pull it ahead.
+        Vec3 horizontalStep = calculateForwardStep(
+                current, supportedBody, 0.13D * getGaitSpeedMultiplier());
         double moveY = Mth.clamp(dy * 0.22D, -0.075D, 0.095D);
-        Vec3 next = current.add(moveX, moveY, moveZ);
+        Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
 
         if (isBodyClearAt(next.x, next.y, next.z)) {
             entity.setPos(next.x, next.y, next.z);
@@ -251,14 +249,11 @@ public final class TripodSurfaceWalker {
             return false;
         }
 
-        double dx = supportedBody.x - current.x;
         double dy = supportedBody.y - current.y;
-        double dz = supportedBody.z - current.z;
-        double horizontalStepLimit = 0.105D * getGaitSpeedMultiplier();
-        double moveX = Mth.clamp(dx * 0.34D, -horizontalStepLimit, horizontalStepLimit);
-        double moveZ = Mth.clamp(dz * 0.34D, -horizontalStepLimit, horizontalStepLimit);
+        Vec3 horizontalStep = calculateForwardStep(
+                current, supportedBody, 0.105D * getGaitSpeedMultiplier());
         double moveY = Mth.clamp(dy * 0.22D, -0.055D, 0.075D);
-        Vec3 next = current.add(moveX, moveY, moveZ);
+        Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
 
         if (Math.abs(moveX) + Math.abs(moveY) + Math.abs(moveZ) < 0.0005D
                 || !bodyClearAt(next.x, next.y, next.z)) {
@@ -311,7 +306,7 @@ public final class TripodSurfaceWalker {
             float phase = PHASE[i] % Mth.TWO_PI;
             float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
             float stanceProgress = phase < stanceEnd ? phase / stanceEnd : 0.5F;
-            float strideLocalZ = STRIDE_LENGTH * 0.5F - stanceProgress * STRIDE_LENGTH;
+            float strideLocalZ = -STRIDE_LENGTH * 0.5F + stanceProgress * STRIDE_LENGTH;
             Vec3 offset = rotatedFootOffset(i, strideLocalZ);
             double x = baseX + offset.x;
             double z = baseZ + offset.z;
@@ -382,11 +377,37 @@ public final class TripodSurfaceWalker {
                 Vec3 start = swingStarts[i];
                 Vec3 end = swingTargets[i];
                 Vec3 interpolated = start.lerp(end, eased);
-                double lift = Math.sin(t * Math.PI) * 1.75D * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.20D);
+                double lift = Math.sin(t * Math.PI) * STEP_LIFT * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.20D);
                 footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
             }
             swinging[i] = nowSwinging[i];
         }
+    }
+
+    /**
+     * Resolve support displacement along the walker's facing direction.
+     * A small bounded side correction is retained for terrain alignment, but most of the
+     * body's travel must come from the planted feet pulling the chassis forward.
+     */
+    private Vec3 calculateForwardStep(Vec3 current, Vec3 supportedBody, double forwardLimit) {
+        float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
+        double forwardX = -Mth.sin(yaw);
+        double forwardZ = Mth.cos(yaw);
+        double rightX = forwardZ;
+        double rightZ = -forwardX;
+
+        double dx = supportedBody.x - current.x;
+        double dz = supportedBody.z - current.z;
+        double forwardDelta = dx * forwardX + dz * forwardZ;
+        double lateralDelta = dx * rightX + dz * rightZ;
+
+        double forwardStep = Mth.clamp(forwardDelta * 0.34D, -forwardLimit, forwardLimit);
+        double lateralLimit = Math.min(0.025D, forwardLimit * 0.16D);
+        double lateralStep = Mth.clamp(lateralDelta * 0.18D, -lateralLimit, lateralLimit);
+        return new Vec3(
+                forwardX * forwardStep + rightX * lateralStep,
+                0.0D,
+                forwardZ * forwardStep + rightZ * lateralStep);
     }
 
     private Vec3 calculateBodyFromSupport() {
@@ -416,7 +437,7 @@ public final class TripodSurfaceWalker {
             }
 
             // During stance, the foot stays fixed in world space while the hip passes over it.
-            float strideLocalZ = STRIDE_LENGTH * 0.5F - progress[i] * STRIDE_LENGTH;
+            float strideLocalZ = -STRIDE_LENGTH * 0.5F + progress[i] * STRIDE_LENGTH;
             Vec3 offset = rotatedFootOffset(i, strideLocalZ);
             sumX += footAnchors[i].x - offset.x;
             sumY += footAnchors[i].y;

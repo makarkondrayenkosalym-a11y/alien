@@ -708,7 +708,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         if (phase < 0.0F) {
             phase += Mth.TWO_PI;
         }
-        float stanceEnd = Mth.TWO_PI * 0.84F;
+        float stanceEnd = Mth.TWO_PI * TripodSurfaceWalker.STANCE_FRACTION;
         float strideLocalZ;
         if (phase < stanceEnd) {
             strideLocalZ = 2.4F - (phase / stanceEnd) * 4.8F;
@@ -886,10 +886,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         double baseWorldZ = entityZ - sin * FOOT_LOCAL_X[index] + cos * FOOT_LOCAL_Z[index];
         float strideLocalZ;
         if (step < stanceEnd) {
-            strideLocalZ = 2.4F - (step / stanceEnd) * 4.8F;
+            strideLocalZ = -TripodSurfaceWalker.STRIDE_LENGTH * 0.5F
+                    + (step / stanceEnd) * TripodSurfaceWalker.STRIDE_LENGTH;
         } else {
             float swingProgress = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
-            strideLocalZ = -2.4F + swingProgress * 4.8F;
+            strideLocalZ = TripodSurfaceWalker.STRIDE_LENGTH * 0.5F
+                    - swingProgress * TripodSurfaceWalker.STRIDE_LENGTH;
         }
         double projectedFootX = baseWorldX + sin * strideLocalZ;
         double projectedFootZ = baseWorldZ + cos * strideLocalZ;
@@ -914,8 +916,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
             double forwardX = -Mth.sin(yaw);
             double forwardZ = Mth.cos(yaw);
-            double targetX = baseWorldX + forwardX * 2.4D;
-            double targetZ = baseWorldZ + forwardZ * 2.4D;
+            double targetX = baseWorldX + forwardX * (TripodSurfaceWalker.STRIDE_LENGTH * 0.5D);
+            double targetZ = baseWorldZ + forwardZ * (TripodSurfaceWalker.STRIDE_LENGTH * 0.5D);
             SurfaceContact targetContact = findFootSurfaceAt(entity, targetX, targetZ, entityY);
             if (targetContact.valid) {
                 double landedX = targetX + cos * targetContact.localOffsetX
@@ -947,7 +949,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             Vec3 target = cache.swingTargets[index];
             Vec3 blended = start.lerp(target, eased);
             float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.78F, 1.58F);
-            double lift = 1.75D * (1.0D + (pace - 1.0D) * 0.20D);
+            double lift = TripodSurfaceWalker.STEP_LIFT * (1.0D + (pace - 1.0D) * 0.20D);
             worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * lift, blended.z);
         }
 
@@ -1202,7 +1204,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float slowSway = Mth.sin(ageInTicks * 0.018F);
 
         // A heavy hexapod keeps each foot planted for most of its cycle.
-        final float stanceEnd = Mth.TWO_PI * 0.84F;
+        final float stanceEnd = Mth.TWO_PI * TripodSurfaceWalker.STANCE_FRACTION;
         float supportX = 0.0F;
         float supportZ = 0.0F;
         float supportCount = 0.0F;
