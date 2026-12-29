@@ -89,6 +89,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private final float baseSensorX;
     private final float baseSensorY;
+    private final float baseSensorZ;
     private final float baseLeftZ;
     private final float baseRightZ;
     private final Map<Integer, SurfaceCache> surfaceCache = new HashMap<>();
@@ -133,6 +134,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         baseSensorX = sensor.xRot;
         baseSensorY = sensor.yRot;
+        baseSensorZ = sensor.zRot;
         baseLeftZ = leftSide.zRot;
         baseRightZ = rightSide.zRot;
     }
@@ -702,7 +704,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         if (phase < 0.0F) {
             phase += Mth.TWO_PI;
         }
-        float stanceEnd = Mth.TWO_PI * 0.50F;
+        float stanceEnd = Mth.TWO_PI * 0.58F;
         float strideLocalZ;
         if (phase < stanceEnd) {
             strideLocalZ = 2.4F - (phase / stanceEnd) * 4.8F;
@@ -1192,7 +1194,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float slowSway = Mth.sin(ageInTicks * 0.018F);
 
         // A heavy hexapod keeps each foot planted for most of its cycle.
-        final float stanceEnd = Mth.TWO_PI * 0.50F;
+        final float stanceEnd = Mth.TWO_PI * 0.58F;
         float supportX = 0.0F;
         float supportZ = 0.0F;
         float supportCount = 0.0F;
@@ -1228,8 +1230,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             }
         }
 
-        float supportLeanX = supportCount > 0.0F ? supportX / supportCount : 0.0F;
+        float measuredSupportX = supportCount > 0.0F ? supportX / supportCount : 0.0F;
         float supportLeanZ = supportCount > 0.0F ? supportZ / supportCount : 0.0F;
+        // The support centroid naturally moves from one side of the chassis to the other.
+        // Blend measured contacts with the smooth tripod cycle so the weight shift never snaps.
+        float supportLeanX = Mth.lerp(0.38F, measuredSupportX, -Mth.sin(cycle) * 1.08F);
         float meanSupportHeight = supportCount > 0.0F ? supportHeight / supportCount : 0.0F;
         float terrainVarianceX = supportCount > 1.0F
                 ? supportXX - supportX * supportX / supportCount : 1.0F;
@@ -1242,25 +1247,34 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 ? (heightMomentZ - supportZ * supportHeight / supportCount)
                 / Math.max(1.0F, terrainVarianceZ) : 0.0F;
         float liftBob = totalLift / legs.length;
+        float strideRock = Mth.sin(cycle - 0.42F);
+        // When both tripods briefly touch down, the heavy chassis settles before loading the
+        // next three legs. This is the visible "catch" between alternating steps.
+        float handoffCompression = 1.0F - Math.abs(Mth.sin(cycle));
 
-        // The chassis gently follows the plane formed by the three planted feet instead of
-        // staying perfectly level when one side stands on a ridge, log or raised branch.
-        assembly.y = ROOT_Y + idle * 0.14F + liftBob * 0.18F * walk
+        // Shift the complete chassis toward the loaded tripod and roll it over that support.
+        // The planted-foot IK below compensates for this transform, keeping soles on the ground.
+        assembly.x = supportLeanX * 3.25F * walk;
+        assembly.y = ROOT_Y + idle * 0.14F + liftBob * 0.95F * walk
+                + handoffCompression * 0.78F * walk
                 - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.24F;
-        assembly.xRot = Mth.clamp(-supportLeanZ * 0.0045F, -0.018F, 0.018F)
+        assembly.z = strideRock * 1.15F * walk;
+        assembly.xRot = strideRock * 0.032F * walk
+                + Mth.clamp(-supportLeanZ * 0.003F, -0.012F, 0.012F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
                 + (slowSway * 0.008F) * (1.0F - walk);
-        assembly.zRot = Mth.clamp(supportLeanX * 0.006F, -0.018F, 0.018F)
+        assembly.zRot = Mth.clamp(supportLeanX * 0.062F, -0.078F, 0.078F) * walk
                 + Mth.clamp(terrainSlopeX * 0.075F, -0.035F, 0.035F)
                 + Mth.sin(ageInTicks * 0.013F) * 0.006F;
 
         // The sensor scans independently and counteracts a fraction of the body's pitch.
         // The sensor has a longer mechanical travel than a humanoid head and visibly
         // follows the independent look controller while the chassis keeps its course.
-        sensor.xRot = baseSensorX + headPitch * 0.0036F - assembly.xRot * 0.30F
+        sensor.xRot = baseSensorX + headPitch * 0.0036F - assembly.xRot * 0.38F
                 + Mth.sin(ageInTicks * 0.021F) * (walk > 0.05F ? 0.035F : 0.06F);
         sensor.yRot = baseSensorY + netHeadYaw * 0.0040F
                 + Mth.sin(ageInTicks * 0.017F) * 0.045F;
+        sensor.zRot = baseSensorZ - assembly.zRot * 0.42F;
         leftSide.zRot = baseLeftZ + Mth.sin(ageInTicks * 0.07F) * 0.018F;
         rightSide.zRot = baseRightZ - Mth.sin(ageInTicks * 0.07F) * 0.018F;
 
