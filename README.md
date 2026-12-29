@@ -17,11 +17,11 @@
 - The original long metallic beam in each leg is split into four continuous rigid pieces. The split pivots are calculated through the beam's original Blockbench rotation, so the neutral pose preserves the uploaded model's geometry.
 - Each leg's root pivot is recentered on the actual upper end of its long strut. The part offset and child cube offsets are shifted together, keeping the resting model in the same position while making hip rotation act from the correct joint instead of an arbitrary Blockbench group origin.
 - Knee and ankle rotate in opposition during lift-off and landing. Small mechanical hubs cover the new hinge points.
-- The gait now uses an alternating three-leg support pattern (left-front/right-middle/left-rear, then the opposite trio), a near-linear planted sweep, an eased lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
+- The gait uses six phase-offset legs in a sequential rear-to-front wave, with a near-linear planted sweep, an eased lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
 - Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis now visibly transfers its weight from one planted tripod to the other, rolling toward the loaded legs while the foot IK keeps the soles anchored.
 - While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 7.5 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
 - A dedicated 3D surface graph searches loaded block collision tops, including ordinary terrain, logs and leaves. The pathfinder can link connected surfaces with rises up to 7 blocks and drops up to 6 blocks; it prefers safe clearances for the compact chassis and does not load new chunks.
-- Locomotion is driven by six persistent world-space foot anchors. The active tripod support group holds its planted feet while the chassis advances; the other three legs lift, reach forward, sample a real collision top and lock onto it before the support group swaps.
+- Locomotion is driven by six persistent world-space foot anchors. Five planted legs hold the chassis while the sixth lifts, reaches forward, samples a real collision top and locks onto it before the next leg begins its swing.
 - The body position is calculated from the planted support triangle rather than being moved by vanilla ground navigation. It follows the height of the supports gradually, allowing actual traversal up connected trunks/branches and down onto lower surfaces when a reachable top exists.
 - The gait clock is synchronized from server to client, so the rendered lift/plant timing follows the actual body traversal instead of relying on a separate limb-swing estimate.
 - Client-side leg pose uses a three-link FABRIK solver for hip, knee and hock, then counter-rotates the ankle against the sampled contact normal. All four rigid beam sections keep their authored lengths; the sole stays at its planted world-space point instead of stretching a segment.
@@ -40,7 +40,7 @@
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
 - Swing feet rise up to 1.25 blocks in a long, eased recovery arc, giving the machine a high, deliberate heavy step rather than a short insect-like shuffle.
-- The alternating three-leg support pattern remains synchronized with the server gait phase; unsupported landing points are never invented.
+- The sequential six-leg wave remains synchronized with the server gait phase; unsupported landing points are never invented.
 
 ## Independent sensor tracking and heavy turning
 - The upper sensor now tracks the selected player or nearby point independently from the chassis heading; the body no longer forces the head back to its own yaw every movement tick.
