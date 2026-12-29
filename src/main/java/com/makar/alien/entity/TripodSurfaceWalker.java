@@ -423,9 +423,9 @@ public final class TripodSurfaceWalker {
             count++;
         }
 
-        // A true alternating tripod must keep three confirmed feet on the ground.
-        // Never translate the chassis from one or two points, which would look like a glide.
-        if (count < 3) {
+        // The sequential wave should retain all five supporting feet (or all six during hand-off).
+        // If a confirmed support is missing, freeze the chassis rather than sliding on a weak base.
+        if (count < 5) {
             return null;
         }
         return new Vec3(sumX / count, sumY / count, sumZ / count);
