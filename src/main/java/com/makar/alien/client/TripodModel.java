@@ -21,6 +21,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -70,6 +71,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private final float[] baseFootX = new float[6];
     private final float[] baseFootY = new float[6];
     private final float[] baseFootZ = new float[6];
+    private final float[] baseFootPosX = new float[6];
+    private final float[] baseFootPosZ = new float[6];
 
     private final float baseSensorX;
     private final float baseSensorY;
@@ -99,6 +102,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             baseFootX[i] = feet[i].xRot;
             baseFootY[i] = feet[i].y;
             baseFootZ[i] = feet[i].zRot;
+            baseFootPosX[i] = feet[i].x;
+            baseFootPosZ[i] = feet[i].z;
         }
 
         baseSensorX = sensor.xRot;
@@ -562,6 +567,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private final float[] targetHeightDelta = new float[6];
         private final float[] targetOffsetX = new float[6];
         private final float[] targetOffsetZ = new float[6];
+        private final Vec3[] footAnchors = new Vec3[6];
+        private final Vec3[] swingStarts = new Vec3[6];
+        private final Vec3[] swingTargets = new Vec3[6];
+        private final boolean[] anchorInitialized = new boolean[6];
+        private final boolean[] swinging = new boolean[6];
+        private double lastEntityX;
+        private double lastEntityY;
+        private double lastEntityZ;
+        private float lastEntityYaw;
+        private boolean poseInitialized;
         private boolean initialized;
     }
 
@@ -624,7 +639,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float sin = Mth.sin(renderYaw);
         double footX = entity.getX() + cos * FOOT_LOCAL_X[legIndex] + sin * FOOT_LOCAL_Z[legIndex];
         double footZ = entity.getZ() - sin * FOOT_LOCAL_X[legIndex] + cos * FOOT_LOCAL_Z[legIndex];
-        double entityY = entity.getY();
+        return findFootSurfaceAt(entity, footX, footZ, entity.getY());
+    }
+
+    private static SurfaceContact findFootSurfaceAt(TripodEntity entity, double footX,
+                                                     double footZ, double entityY) {
+        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(renderYaw);
+        float sin = Mth.sin(renderYaw);
 
         double bestGroundScore = Double.MAX_VALUE;
         double bestGroundY = entityY;
@@ -709,6 +731,92 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float localZ = (float) Mth.clamp(sin * deltaX + cos * deltaZ, -0.65D, 0.65D);
         return new SurfaceContact((float) Mth.clamp(chosenY - entityY, -2.5D, 7.5D),
                 localX, localZ);
+    }
+
+    private void updatePlantedFoot(TripodEntity entity, SurfaceCache cache, int index,
+                                   float step, float stanceEnd, float walk) {
+        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(renderYaw);
+        float sin = Mth.sin(renderYaw);
+        double entityX = entity.getX();
+        double entityY = entity.getY();
+        double entityZ = entity.getZ();
+
+        if (cache.poseInitialized) {
+            double dx = entityX - cache.lastEntityX;
+            double dy = entityY - cache.lastEntityY;
+            double dz = entityZ - cache.lastEntityZ;
+            float yawDelta = Math.abs(Mth.wrapDegrees(entity.getYRot() - cache.lastEntityYaw));
+            if (dx * dx + dy * dy + dz * dz > 100.0D || yawDelta > 70.0F) {
+                for (int i = 0; i < 6; i++) {
+                    cache.anchorInitialized[i] = false;
+                    cache.swinging[i] = false;
+                }
+            }
+        }
+
+        double baseWorldX = entityX + cos * FOOT_LOCAL_X[index] + sin * FOOT_LOCAL_Z[index];
+        double baseWorldZ = entityZ - sin * FOOT_LOCAL_X[index] + cos * FOOT_LOCAL_Z[index];
+
+        if (!cache.anchorInitialized[index]) {
+            Vec3 initial = new Vec3(
+                    baseWorldX + cos * cache.localOffsetX[index] + sin * cache.localOffsetZ[index],
+                    entityY + cache.heightDelta[index],
+                    baseWorldZ - sin * cache.localOffsetX[index] + cos * cache.localOffsetZ[index]);
+            cache.footAnchors[index] = initial;
+            cache.swingStarts[index] = initial;
+            cache.swingTargets[index] = initial;
+            cache.anchorInitialized[index] = true;
+        }
+
+        boolean isSwing = step >= stanceEnd && walk > 0.035F;
+        if (isSwing && !cache.swinging[index]) {
+            cache.swinging[index] = true;
+            cache.swingStarts[index] = cache.footAnchors[index];
+
+            // Reach forward, sample the actual block collision top, then arc down to plant.
+            float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
+            double forwardX = -Mth.sin(yaw);
+            double forwardZ = Mth.cos(yaw);
+            double targetX = baseWorldX + forwardX * 4.0D;
+            double targetZ = baseWorldZ + forwardZ * 4.0D;
+            SurfaceContact targetContact = findFootSurfaceAt(entity, targetX, targetZ, entityY);
+            float contactCos = cos;
+            float contactSin = sin;
+            double landedX = targetX + contactCos * targetContact.localOffsetX
+                    + contactSin * targetContact.localOffsetZ;
+            double landedZ = targetZ - contactSin * targetContact.localOffsetX
+                    + contactCos * targetContact.localOffsetZ;
+            double landedY = entityY + targetContact.heightDelta;
+            cache.swingTargets[index] = new Vec3(landedX, landedY, landedZ);
+        } else if (!isSwing && cache.swinging[index]) {
+            cache.footAnchors[index] = cache.swingTargets[index];
+            cache.swinging[index] = false;
+        }
+
+        Vec3 worldFoot = cache.footAnchors[index];
+        if (isSwing) {
+            float swing = Mth.clamp((step - stanceEnd) / (Mth.TWO_PI - stanceEnd), 0.0F, 1.0F);
+            float eased = smoothStep(swing);
+            Vec3 start = cache.swingStarts[index];
+            Vec3 target = cache.swingTargets[index];
+            Vec3 blended = start.lerp(target, eased);
+            worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * 0.90D, blended.z);
+        }
+
+        double deltaX = worldFoot.x - baseWorldX;
+        double deltaZ = worldFoot.z - baseWorldZ;
+        float localDeltaX = (float) (cos * deltaX - sin * deltaZ);
+        float localDeltaZ = (float) (sin * deltaX + cos * deltaZ);
+        feet[index].x = baseFootPosX[index] + localDeltaX * 16.0F;
+        feet[index].y = baseFootY[index] - (float) (worldFoot.y - entityY) * 16.0F;
+        feet[index].z = baseFootPosZ[index] + localDeltaZ * 16.0F;
+
+        cache.lastEntityX = entityX;
+        cache.lastEntityY = entityY;
+        cache.lastEntityZ = entityZ;
+        cache.lastEntityYaw = entity.getYRot();
+        cache.poseInitialized = true;
     }
 
     @Override
@@ -857,9 +965,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             // The ankle counters both moving joints and keeps the foot pad close to horizontal.
             feet[i].xRot = baseFootX[i] - (hipSwing + kneeFlex) * 0.94F;
             feet[i].zRot = baseFootZ[i] - LEG_SIDE_SIGN[i] * kneeSide * 0.70F;
-            feet[i].x = baseFootX[i] + contacts.localOffsetX[i] * 16.0F * contactWeight;
-            feet[i].y = baseFootY[i] - terrainDelta * 5.7F * contactWeight;
-            feet[i].z = baseFootZ[i] + contacts.localOffsetZ[i] * 16.0F * contactWeight;
+            updatePlantedFoot(entity, contacts, i, step, stanceEnd, walk);
         }
     }
 }
