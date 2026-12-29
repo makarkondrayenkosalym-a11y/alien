@@ -955,7 +955,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         } else {
             cache.renderGaitPhase = authoritativePhase;
         }
-        float phaseError = Mth.wrapRadians(authoritativePhase - cache.renderGaitPhase);
+        float phaseError = authoritativePhase - cache.renderGaitPhase;
+        while (phaseError > Mth.PI) phaseError -= Mth.TWO_PI;
+        while (phaseError < -Mth.PI) phaseError += Mth.TWO_PI;
         cache.renderGaitPhase = (cache.renderGaitPhase + phaseError * 0.42F + Mth.TWO_PI) % Mth.TWO_PI;
         cache.lastGaitAge = ageInTicks;
         return cache.renderGaitPhase;
