@@ -942,7 +942,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             Vec3 start = cache.swingStarts[index];
             Vec3 target = cache.swingTargets[index];
             Vec3 blended = start.lerp(target, eased);
-            worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * 1.75D, blended.z);
+            float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.78F, 1.58F);
+            double lift = 1.75D * (1.0D + (pace - 1.0D) * 0.20D);
+            worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * lift, blended.z);
         }
 
         solveAnchoredLeg(entity, index, worldFoot,
@@ -1162,7 +1164,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         float elapsed = Mth.clamp(ageInTicks - cache.lastGaitAge, 0.0F, 1.0F);
         if (entity.isWalkerMoving()) {
-            cache.renderGaitPhase += elapsed * TripodSurfaceWalker.GAIT_RATE;
+            cache.renderGaitPhase += elapsed * entity.getWalkerGaitRate();
         } else {
             cache.renderGaitPhase = authoritativePhase;
         }
@@ -1189,6 +1191,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                           float netHeadYaw, float headPitch) {
         SurfaceCache contacts = getSurfaceCache(entity);
         float walk = entity.isWalkerMoving() ? 1.0F : 0.0F;
+        float gaitSpeed = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.78F, 1.58F);
+        float fastBlend = Mth.clamp((gaitSpeed - 0.90F) / 0.68F, 0.0F, 1.0F);
         float cycle = getRenderGaitPhase(entity, contacts, ageInTicks);
         float idle = Mth.sin(ageInTicks * 0.035F);
         float slowSway = Mth.sin(ageInTicks * 0.018F);
@@ -1254,27 +1258,28 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         // Shift the complete chassis toward the loaded tripod and roll it over that support.
         // The planted-foot IK below compensates for this transform, keeping soles on the ground.
-        assembly.x = supportLeanX * 3.25F * walk;
-        assembly.y = ROOT_Y + idle * 0.14F + liftBob * 0.95F * walk
-                + handoffCompression * 0.78F * walk
+        assembly.x = supportLeanX * Mth.lerp(fastBlend, 3.25F, 4.05F) * walk;
+        assembly.y = ROOT_Y + idle * 0.14F + liftBob * Mth.lerp(fastBlend, 0.95F, 1.22F) * walk
+                + handoffCompression * Mth.lerp(fastBlend, 0.78F, 1.05F) * walk
                 - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.24F;
-        assembly.z = strideRock * 1.15F * walk;
-        assembly.xRot = strideRock * 0.032F * walk
+        assembly.z = strideRock * Mth.lerp(fastBlend, 1.15F, 1.55F) * walk;
+        assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.032F, 0.052F) * walk
                 + Mth.clamp(-supportLeanZ * 0.003F, -0.012F, 0.012F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
                 + (slowSway * 0.008F) * (1.0F - walk);
-        assembly.zRot = Mth.clamp(supportLeanX * 0.062F, -0.078F, 0.078F) * walk
+        assembly.zRot = Mth.clamp(supportLeanX * Mth.lerp(fastBlend, 0.062F, 0.080F),
+                -Mth.lerp(fastBlend, 0.078F, 0.105F), Mth.lerp(fastBlend, 0.078F, 0.105F)) * walk
                 + Mth.clamp(terrainSlopeX * 0.075F, -0.035F, 0.035F)
                 + Mth.sin(ageInTicks * 0.013F) * 0.006F;
 
         // The sensor scans independently and counteracts a fraction of the body's pitch.
         // The sensor has a longer mechanical travel than a humanoid head and visibly
         // follows the independent look controller while the chassis keeps its course.
-        sensor.xRot = baseSensorX + headPitch * 0.0036F - assembly.xRot * 0.38F
+        sensor.xRot = baseSensorX + headPitch * 0.0036F - assembly.xRot * 0.48F
                 + Mth.sin(ageInTicks * 0.021F) * (walk > 0.05F ? 0.035F : 0.06F);
         sensor.yRot = baseSensorY + netHeadYaw * 0.0040F
                 + Mth.sin(ageInTicks * 0.017F) * 0.045F;
-        sensor.zRot = baseSensorZ - assembly.zRot * 0.42F;
+        sensor.zRot = baseSensorZ - assembly.zRot * 0.55F;
         leftSide.zRot = baseLeftZ + Mth.sin(ageInTicks * 0.07F) * 0.018F;
         rightSide.zRot = baseRightZ - Mth.sin(ageInTicks * 0.07F) * 0.018F;
 
@@ -1306,6 +1311,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             }
 
             float terrainDelta = contacts.heightDelta[i];
+            lift *= Mth.lerp(fastBlend, 1.0F, 1.16F);
             float contactWeight = 1.0F - walk * lift;
             float idleProbe = (1.0F - walk) * Math.max(0.0F,
                     Mth.sin(ageInTicks * 0.021F + i * 1.85F)) * 0.020F;
@@ -1316,13 +1322,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             // Tree and raised-branch contacts fold the leg at the hip and knee instead of
             // stretching a single lower segment into a visibly detached foot.
             float hipClimb = climbBlend * 0.42F;
-            float hipSwing = stride * 0.82F * walk + idleProbe * 0.45F - hipClimb;
+            float hipSwing = stride * Mth.lerp(fastBlend, 0.82F, 0.98F) * walk
+                    + idleProbe * 0.45F - hipClimb;
             legs[i].xRot = baseLegX[i] + hipSwing;
             legs[i].yRot = baseLegY[i] + LEG_SIDE_SIGN[i] * (0.020F + lift * 0.030F);
             legs[i].zRot = baseLegZ[i] + LEG_SIDE_SIGN[i] * (0.022F + (1.0F - support) * 0.020F);
 
             float terrainFlex = Mth.clamp(terrainDelta * 0.020F, -0.10F, 0.13F) * contactWeight;
-            float kneeFlex = walk * (lift * 0.84F + touchdown * 0.11F)
+            float kneeFlex = walk * (lift * Mth.lerp(fastBlend, 0.84F, 1.02F) + touchdown * 0.11F)
                     + terrainFlex + climbBlend * 0.82F + idleProbe * 0.25F;
             float kneeSide = walk * lift * 0.060F + terrainDelta * 0.006F * contactWeight;
 
