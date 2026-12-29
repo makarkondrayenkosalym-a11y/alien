@@ -50,7 +50,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private static final float[] FOOT_LOCAL_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
 
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
-    // Alternating hexapod tripod gait: left-front + right-middle + left-rear, then the opposite trio.
+    // Sequential rear-to-front wave: each leg swings alone, alternating from one side to the other.
     private static final float[] LEG_PHASE = {
             Mth.TWO_PI * (2.0F / 6.0F), Mth.PI, Mth.TWO_PI * (5.0F / 6.0F),
             Mth.TWO_PI * (4.0F / 6.0F), 0.0F, Mth.TWO_PI * (1.0F / 6.0F)
