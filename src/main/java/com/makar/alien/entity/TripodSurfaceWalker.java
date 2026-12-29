@@ -187,7 +187,11 @@ public final class TripodSurfaceWalker {
         }
 
         for (int i = 0; i < footAnchors.length; i++) {
-            Vec3 offset = rotatedFootOffset(i, 0.0F);
+            float phase = PHASE[i] % Mth.TWO_PI;
+            float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
+            float stanceProgress = phase < stanceEnd ? phase / stanceEnd : 0.5F;
+            float strideLocalZ = -STRIDE_LENGTH * 0.5F + stanceProgress * STRIDE_LENGTH;
+            Vec3 offset = rotatedFootOffset(i, strideLocalZ);
             double x = baseX + offset.x;
             double z = baseZ + offset.z;
             footAnchors[i] = sampleLandingSurface(x, z, baseY);
