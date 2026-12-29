@@ -90,18 +90,13 @@ public final class TripodSurfaceWalker {
         }
 
         entity.getNavigation().stop();
-        boolean walkingRequested = destination != null;
-        entity.setNoGravity(walkingRequested);
-        if (walkingRequested) {
-            entity.setDeltaMovement(Vec3.ZERO);
-            entity.resetFallDistance();
-        }
 
         if (!initialized) {
             initializeFeet();
         }
 
         if (destination == null) {
+            entity.setNoGravity(false);
             entity.setWalkerMotion(gaitPhase, false);
             return;
         }
@@ -114,9 +109,17 @@ public final class TripodSurfaceWalker {
             routeCooldown = 45;
         }
         if (route.isEmpty()) {
+            // A missing surface route must never suspend the machine in mid-air.
+            // Keep normal gravity active until a connected, collision-safe route exists.
+            entity.setNoGravity(false);
             entity.setWalkerMotion(gaitPhase, false);
             return;
         }
+
+        // Disable gravity only while a valid planted-foot route is being traversed.
+        entity.setNoGravity(true);
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.resetFallDistance();
 
         Vec3 body = entity.position();
         while (routeIndex < route.size() - 1) {
