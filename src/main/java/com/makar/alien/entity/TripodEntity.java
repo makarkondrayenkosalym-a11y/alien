@@ -20,6 +20,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -133,7 +134,13 @@ public final class TripodEntity extends IronGolem {
 
     void onFootPlant(BlockPos pos) {
         if (!this.level().isClientSide) {
-            this.playStepSound(pos, this.level().getBlockState(pos));
+            BlockState support = this.level().getBlockState(pos);
+            if (!support.isAir()) {
+                // A short debris burst makes the foot visibly transfer its weight to the block.
+                // This is a particle event only: the supporting block is not destroyed.
+                this.level().levelEvent(2001, pos, Block.getId(support));
+            }
+            this.playStepSound(pos, support);
         }
     }
 
