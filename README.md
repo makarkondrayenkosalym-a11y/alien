@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.4.2
+**Version:** 1.4.3
 
 ## Game setup
 - Minecraft 1.20.1
@@ -11,7 +11,7 @@
 - Visual model scale: 9.0×. The rendered walker is roughly 36 blocks tall, but its physical service chassis is deliberately compact (2.2 blocks wide × 3.6 high) so the legs and body can pass through forest canopies instead of colliding with leaves at every height.
 
 ## Articulated movement
-- Every one of the six legs has a three-part hierarchy: upper strut, moving knee section and lower foot section.
+- Every one of the six legs now uses four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an added second independently animated knee joint.
 - Registered Forge's normal entity-gravity attribute (0.08) in the custom attribute supplier; this prevents the null-gravity ticking crash on Forge 1.20.1.
 - The original long metallic beam in each leg is split into three continuous pieces. The split pivots are calculated through the beam's original Blockbench rotation, so the neutral pose preserves the uploaded model's geometry.
 - Each leg's root pivot is recentered on the actual upper end of its long strut. The part offset and child cube offsets are shifted together, keeping the resting model in the same position while making hip rotation act from the correct joint instead of an arbitrary Blockbench group origin.
@@ -32,6 +32,13 @@
 - The contact patch clears only small vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines). It does not break the supporting block, logs, leaves, stone, buildings or block entities.
 - Nearby pushable living entities feel a short, non-damaging ground jolt when a foot lands. The effect falls off with distance and does not apply direct damage.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
+
+## Multi-joint cinematic gait
+- The original long beam on each of the six legs is cut at three mechanically aligned pivots. The four beam sections preserve the exact authored Blockbench silhouette in the neutral pose.
+- Each leg now has a hip, primary knee, secondary knee/hock and ankle pivot; the added hock has its own bearing collar and moves as a true child joint.
+- The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
+- The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
+- The alternating three-leg support pattern remains synchronized with the server gait phase; unsupported landing points are never invented.
 
 ## Independent sensor tracking and heavy turning
 - The upper sensor now tracks the selected player or nearby point independently from the chassis heading; the body no longer forces the head back to its own yaw every movement tick.
