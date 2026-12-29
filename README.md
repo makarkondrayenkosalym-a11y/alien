@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.2.5
+**Version:** 1.2.6
 
 ## Game setup
 - Minecraft 1.20.1
@@ -11,11 +11,13 @@
 - Visual model scale: 8.4×. The collision core remains 2.2 blocks wide and 34 blocks tall.
 
 ## Articulated movement
-- Every one of the six legs now has a real three-part hierarchy: upper strut, moving knee section and lower foot section.
+- Every one of the six legs has a three-part hierarchy: upper strut, moving knee section and lower foot section.
+- Registered Forge's normal entity-gravity attribute (0.08) in the custom attribute supplier; this prevents the null-gravity ticking crash on Forge 1.20.1.
 - The original long metallic beam in each leg is split into three continuous pieces. The split pivots are calculated through the beam's original Blockbench rotation, so the neutral pose preserves the uploaded model's geometry.
 - Knee and ankle rotate in opposition during lift-off and landing. Small mechanical hubs cover the new hinge points.
-- The gait retains the three-phase tripod rhythm, long deliberate steps, chassis roll and head scanning.
-- While rendering, each foot samples the surface height below its own contact point. The lower segment adjusts vertically to follow steps and uneven ground; the ankle counter-rotates to keep the foot closer to level.
+- The gait now uses an alternating three-leg support pattern (left-front/right-middle/left-rear, then the opposite trio), longer planted stance, eased recovery, a stronger knee fold and ankle counter-rotation.
+- Hip swing moves the struts forward/back while side splay is controlled separately; the chassis stays heavy and level instead of bouncing.
+- While rendering, each foot samples the surface height below its own contact point. Coordinates are measured from the actual six sole centers in the uploaded Blockbench model. The lower segment adjusts vertically to follow steps and uneven ground; the ankle counter-rotates to keep the foot closer to level.
 - This is per-foot terrain adaptation for the visible model, not full physical foot IK or collision physics. Minecraft navigation still chooses the entity's route.
 
 ## Player search and patrol
@@ -36,4 +38,4 @@
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.2.5\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.2.6\`.

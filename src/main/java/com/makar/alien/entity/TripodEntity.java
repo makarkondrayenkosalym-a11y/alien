@@ -15,6 +15,7 @@ import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.common.ForgeMod;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -45,7 +46,9 @@ public final class TripodEntity extends IronGolem {
                 .add(Attributes.ATTACK_DAMAGE, 30.0D)
                 .add(Attributes.ARMOR, 22.0D)
                 .add(Attributes.FOLLOW_RANGE, 160.0D)
-                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D);
+                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
+                // Forge 1.20.1 reads this attribute in LivingEntity.travel; custom mobs must declare it.
+                .add(ForgeMod.ENTITY_GRAVITY.get(), 0.08D);
     }
 
     @Override

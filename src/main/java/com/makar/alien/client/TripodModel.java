@@ -40,14 +40,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private static final float MODEL_SCALE = 8.4F;
     private static final float ROOT_Y = -241.324F;
     // Contact points are the centers of the six lowest foot pads in the supplied Blockbench model.
-    private static final float[] FOOT_LOCAL_X = {-2.11F, 2.00F, 2.00F, -2.11F, -2.09F, 2.36F};
-    private static final float[] FOOT_LOCAL_Z = {-1.07F, -1.07F, 0.50F, 0.50F, -2.65F, -2.65F};
+    private static final float[] FOOT_LOCAL_X = {-1.606F, 2.000F, 2.000F, -1.606F, -1.606F, 2.364F};
+    private static final float[] FOOT_LOCAL_Z = {-1.070F, -1.070F, 0.505F, 0.505F, -2.645F, -2.645F};
 
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
-    private static final float TWO_THIRDS_PI = Mth.TWO_PI / 3.0F;
-    private static final float[] LEG_PHASE = {0.0F, TWO_THIRDS_PI, TWO_THIRDS_PI * 2.0F,
-            0.0F, TWO_THIRDS_PI, TWO_THIRDS_PI * 2.0F};
-    private static final float[] LEG_LIFT_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
+    // Alternating hexapod tripod gait: left-front + right-middle + left-rear, then the opposite trio.
+    private static final float[] LEG_PHASE = {Mth.PI, 0.0F, Mth.PI, 0.0F, 0.0F, Mth.PI};
     private static final float[] LEG_SIDE_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
 
     private final ModelPart root;
@@ -481,18 +479,27 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         return root;
     }
 
+    private static float smoothStep(float value) {
+        float t = Mth.clamp(value, 0.0F, 1.0F);
+        return t * t * (3.0F - 2.0F * t);
+    }
+
     @Override
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
         float walk = Mth.clamp(limbSwingAmount, 0.0F, 1.0F);
-        float cycle = limbSwing * 0.48F;
+        float cycle = limbSwing * 0.62F;
         float idle = Mth.sin(ageInTicks * 0.035F);
         float slowSway = Mth.sin(ageInTicks * 0.018F);
 
-        assembly.y = ROOT_Y + idle * 0.18F + (1.0F - Mth.cos(cycle * 3.0F)) * 0.42F * walk;
-        assembly.xRot = (Mth.sin(cycle) * 0.035F + slowSway * 0.012F) * walk;
-        assembly.zRot = Mth.sin(cycle * 0.5F) * 0.026F + Mth.sin(ageInTicks * 0.013F) * 0.008F;
+        // A heavy chassis: low vertical bounce, delayed pitch and a restrained side-to-side weight transfer.
+        assembly.y = ROOT_Y + idle * 0.18F
+                + (1.0F - Mth.cos(cycle * 2.0F)) * 0.24F * walk;
+        assembly.xRot = (Mth.sin(cycle - 0.35F) * 0.022F + slowSway * 0.012F) * walk;
+        assembly.zRot = (Mth.sin(cycle * 0.5F) * 0.032F
+                + Mth.sin(ageInTicks * 0.013F) * 0.008F);
 
+        // The sensor scans independently, with a little stabilization while the body is moving.
         sensor.xRot = baseSensorX + headPitch * 0.0012F
                 + Mth.sin(ageInTicks * 0.021F) * (walk > 0.05F ? 0.035F : 0.06F);
         sensor.yRot = baseSensorY + netHeadYaw * 0.0016F + Mth.sin(ageInTicks * 0.017F) * 0.045F;
@@ -505,22 +512,27 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 step += Mth.TWO_PI;
             }
 
-            final float stanceEnd = 4.05F;
+            // Keep each foot planted for roughly two thirds of its cycle; use the remaining third to recover and reach.
+            final float stanceEnd = Mth.TWO_PI * 0.66F;
             float stride;
             float lift;
             float probe;
+            float support;
             if (step < stanceEnd) {
                 float stance = step / stanceEnd;
-                stride = 0.34F - stance * 0.68F;
-                lift = Mth.sin(stance * Mth.PI) * 0.018F;
+                float eased = smoothStep(stance);
+                stride = 0.38F - eased * 0.76F;
+                lift = 0.0F;
                 probe = 0.0F;
+                support = 1.0F;
             } else {
                 float swing = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
-                float eased = swing * swing * (3.0F - 2.0F * swing);
-                stride = -0.34F + eased * 0.68F;
+                float eased = smoothStep(swing);
+                stride = -0.38F + eased * 0.76F;
                 lift = Mth.sin(swing * Mth.PI);
-                float touch = Mth.clamp((swing - 0.56F) / 0.44F, 0.0F, 1.0F);
-                probe = touch * touch * (3.0F - 2.0F * touch);
+                float touchdown = smoothStep((swing - 0.70F) / 0.30F);
+                probe = touchdown;
+                support = 0.0F;
             }
 
             float terrainDelta = sampleFootTerrain(entity, i);
@@ -528,21 +540,21 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float idleProbe = (1.0F - walk) * Math.max(0.0F,
                     Mth.sin(ageInTicks * 0.021F + i * 1.85F)) * 0.025F;
 
-            legs[i].xRot = baseLegX[i] + (stride * 0.42F + probe * 0.075F + idleProbe * 0.55F) * walk
-                    + idleProbe;
-            legs[i].yRot = baseLegY[i] + LEG_SIDE_SIGN[i] * (0.035F + probe * 0.095F + idleProbe * 0.25F);
-            legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * (lift * 0.39F + probe * 0.055F + idleProbe * 0.5F) * walk
-                    + LEG_LIFT_SIGN[i] * idleProbe * 0.5F;
+            // Hip swings the whole strut forward/back. Splay is around the vertical axis, not a fake lift.
+            legs[i].xRot = baseLegX[i] + stride * 0.54F * walk + idleProbe * 0.6F;
+            legs[i].yRot = baseLegY[i] + LEG_SIDE_SIGN[i] * (0.025F + lift * 0.035F + idleProbe * 0.20F);
+            legs[i].zRot = baseLegZ[i] + LEG_SIDE_SIGN[i] * (0.030F + (1.0F - support) * 0.025F);
 
-            // The knee folds on lift-off; the ankle counter-rotates so the foot approaches the ground flat.
+            // The knee folds sharply only during recovery; ankle counter-rotation keeps the metal foot nearly level.
             float terrainFlex = Mth.clamp(terrainDelta * 0.026F, -0.12F, 0.12F) * contactWeight;
-            float kneeFlex = walk * (lift * 0.30F + probe * 0.055F) + terrainFlex + idleProbe * 0.35F;
-            float kneeSide = walk * lift * 0.09F + terrainDelta * 0.010F * contactWeight;
+            float kneeFlex = walk * (lift * 0.58F + probe * 0.045F)
+                    + terrainFlex + idleProbe * 0.35F;
+            float kneeSide = walk * lift * 0.075F + terrainDelta * 0.010F * contactWeight;
 
-            knees[i].xRot = baseKneeX[i] + LEG_LIFT_SIGN[i] * kneeFlex;
+            knees[i].xRot = baseKneeX[i] + kneeFlex;
             knees[i].zRot = baseKneeZ[i] + LEG_SIDE_SIGN[i] * kneeSide;
-            feet[i].xRot = baseFootX[i] - LEG_LIFT_SIGN[i] * kneeFlex * 0.72F;
-            feet[i].zRot = baseFootZ[i] - LEG_SIDE_SIGN[i] * kneeSide * 0.62F;
+            feet[i].xRot = baseFootX[i] - kneeFlex * 0.78F;
+            feet[i].zRot = baseFootZ[i] - LEG_SIDE_SIGN[i] * kneeSide * 0.65F;
             feet[i].y = baseFootY[i] - terrainDelta * 16.0F * contactWeight;
         }
     }
