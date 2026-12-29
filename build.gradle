@@ -5,7 +5,7 @@ plugins {
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
 }
 
-version = '1.1.1'
+version = '1.2.0'
 group = 'com.makar.alien'
 base { archivesName = 'Alien-Hexapod' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -28,93 +28,124 @@ minecraft {
 repositories { mavenCentral() }
 dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.2.0' }
 
-processResources {
-    var replaceProperties = [
-        minecraft_version: '1.20.1',
-        minecraft_version_range: '[1.20.1,1.20.2)',
-        forge_version: '47.2.0',
-        forge_version_range: '[47.2.0,)',
-        loader_version_range: '[47,)',
-        mod_id: 'alien',
-        mod_name: 'Alien Hexapod Stalker',
-        mod_license: 'All Rights Reserved',
-        mod_version: project.version,
-        mod_authors: 'Makar',
-        mod_description: 'A colossal six-legged alien war machine with three articulated leg pairs.'
-    ]
-    inputs.properties replaceProperties
-    filesMatching(['META-INF/mods.toml']) { expand replaceProperties }
-}
+// Ship the untouched source model beside the mod and generate its opaque metal atlas on every build.
+def originalModelResources = layout.projectDirectory.dir('model-source')
+def generatedAlienResources = layout.buildDirectory.dir('generated/alienResources')
+sourceSets.main.resources.srcDir(originalModelResources)
+sourceSets.main.resources.srcDir(generatedAlienResources)
 
-// The repository keeps the model as editable source; generate the PNG atlas at build time.
-def generatedResources = layout.buildDirectory.dir('generated/alienResources')
-sourceSets.main.resources.srcDir(generatedResources)
 tasks.register('generateTripodTexture') {
-    def outputFile = generatedResources.map { it.file('assets/alien/textures/entity/tripod.png') }
+    def outputFile = generatedAlienResources.map { it.file('assets/alien/textures/entity/tripod.png') }
     outputs.file(outputFile)
     doLast {
-        if (!file('src/main/resources/assets/alien/textures/entity/tripod.png').exists()) {
-            def out = outputFile.get().asFile
-            out.parentFile.mkdirs()
-            def image = new java.awt.image.BufferedImage(512, 256, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-            def g = image.createGraphics()
-            g.setColor(new java.awt.Color(17, 23, 24)); g.fillRect(0, 0, 512, 256)
-            def patch = { int x, int y, int w, int h, java.awt.Color base, String kind ->
-                g.setPaint(new java.awt.GradientPaint(x, y, base.brighter(), x + w, y + h, base.darker()))
-                g.fillRect(x, y, w, h)
-                g.setColor(new java.awt.Color(9, 14, 15)); g.setStroke(new java.awt.BasicStroke(2))
-                g.drawRect(x + 1, y + 1, w - 3, h - 3)
-                g.setColor(new java.awt.Color(126, 132, 122)); g.drawLine(x + 4, y + 4, x + w - 5, y + 4)
-                g.setColor(new java.awt.Color(10, 14, 15)); g.drawLine(x + 4, y + h - 5, x + w - 5, y + h - 5)
-                if (kind == 'armor') {
-                    g.setColor(new java.awt.Color(13, 19, 20)); g.drawLine(x + 8, y + h.intdiv(3), x + w - 8, y + h.intdiv(3))
-                    g.setColor(new java.awt.Color(126, 86, 54)); g.drawLine(x + 8, y + h.intdiv(3) + 2, x + w - 8, y + h.intdiv(3) + 2)
-                    g.drawLine(x + w.intdiv(4), y + 8, x + w.intdiv(4), y + h - 8)
-                    g.setColor(new java.awt.Color(172, 111, 58))
-                    for (int i = 0; i < 4; i++) g.fillRect(x + w - 18, y + 10 + i * 7, 8, 2)
-                } else if (kind == 'leg') {
-                    g.setColor(new java.awt.Color(8, 13, 15))
-                    g.fillRect(x + 8, y + 7, 3, h - 14); g.fillRect(x + w - 11, y + 7, 3, h - 14)
-                    g.setColor(new java.awt.Color(137, 147, 140)); g.drawLine(x + 9, y + 8, x + 9, y + h - 8)
-                    g.setColor(new java.awt.Color(174, 111, 52))
-                    for (int i = 0; i < 4; i++) g.fillRect(x + 5, y + 14 + i * 24, w - 10, 2)
-                } else if (kind == 'head') {
-                    g.setColor(new java.awt.Color(15, 20, 21)); g.setStroke(new java.awt.BasicStroke(5))
-                    g.drawOval(x + w.intdiv(2) - 18, y + h.intdiv(2) - 18, 36, 36)
-                    g.setColor(new java.awt.Color(145, 105, 69)); g.setStroke(new java.awt.BasicStroke(2))
-                    g.drawOval(x + w.intdiv(2) - 14, y + h.intdiv(2) - 14, 28, 28)
-                } else if (kind == 'detail') {
-                    g.setColor(new java.awt.Color(8, 12, 14))
-                    for (int yy = y + 8; yy < y + h - 5; yy += 9) g.drawLine(x + 5, yy, x + w - 6, yy)
-                    g.setColor(new java.awt.Color(177, 121, 65))
-                    for (int xx = x + 8; xx < x + w - 6; xx += 12) g.fillOval(xx - 2, y + 5, 4, 4)
-                } else if (kind == 'glow') {
-                    g.setColor(new java.awt.Color(17, 117, 111)); g.fillRect(x + 5, y + 5, w - 10, h - 10)
-                    g.setColor(new java.awt.Color(62, 220, 193)); g.setStroke(new java.awt.BasicStroke(2))
-                    g.drawRect(x + 8, y + 8, w - 16, h - 16)
-                    g.setColor(new java.awt.Color(24, 136, 128)); g.fillOval(x + w.intdiv(2) - 18, y + h.intdiv(2) - 18, 36, 36)
-                    g.setColor(new java.awt.Color(196, 255, 235)); g.fillOval(x + w.intdiv(2) - 8, y + h.intdiv(2) - 8, 16, 16)
-                } else if (kind == 'copper') {
-                    g.setColor(new java.awt.Color(168, 109, 63)); g.drawRect(x + 5, y + 5, w - 10, h - 10)
-                    g.drawLine(x + 8, y + 8, x + w - 8, y + h - 8)
-                    g.drawLine(x + w - 8, y + 8, x + 8, y + h - 8)
-                }
-                g.setColor(new java.awt.Color(176, 176, 157))
-                for (int yy = y + 12; yy < y + h - 5; yy += 19) {
-                    g.fillRect(x + 5, yy, 2, 2); g.fillRect(x + w - 7, yy, 2, 2)
+        def out = outputFile.get().asFile
+        out.parentFile.mkdirs()
+        def image = new java.awt.image.BufferedImage(1024, 1024, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        def g = image.createGraphics()
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+        g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY)
+        g.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE)
+
+        def plate = { int x, int y, java.awt.Color base, java.awt.Color accent, int style, java.util.Random random ->
+            int w = 122 + random.nextInt(5)
+            int h = 122 + random.nextInt(5)
+            int variation = random.nextInt(11) - 5
+            def metal = new java.awt.Color(
+                    Math.max(0, Math.min(255, base.red + variation)),
+                    Math.max(0, Math.min(255, base.green + variation)),
+                    Math.max(0, Math.min(255, base.blue + variation)))
+            def dark = new java.awt.Color(Math.max(0, metal.red - 12), Math.max(0, metal.green - 12), Math.max(0, metal.blue - 12))
+            def light = new java.awt.Color(Math.min(255, metal.red + 15), Math.min(255, metal.green + 15), Math.min(255, metal.blue + 15))
+            g.setPaint(new java.awt.GradientPaint(x, y, light, x + w, y + h, dark))
+            g.fillRect(x, y, w, h)
+            g.setColor(new java.awt.Color(6, 9, 11)); g.setStroke(new java.awt.BasicStroke(2.0F))
+            g.drawRect(x + 1, y + 1, w - 3, h - 3)
+            g.setColor(new java.awt.Color(112, 122, 120, 180)); g.setStroke(new java.awt.BasicStroke(2.0F))
+            g.drawLine(x + 4, y + 4, x + w - 5, y + 4)
+            g.setColor(new java.awt.Color(83, 94, 93, 135)); g.setStroke(new java.awt.BasicStroke(1.0F))
+            g.drawLine(x + 4, y + 5, x + 4, y + h - 5)
+            g.setColor(new java.awt.Color(8, 12, 14, 230)); g.setStroke(new java.awt.BasicStroke(2.0F))
+            g.drawLine(x + 4, y + h - 5, x + w - 4, y + h - 5)
+            if (style == 0 || style == 3) {
+                int rib = x + 30 + random.nextInt(25)
+                g.setColor(new java.awt.Color(13, 18, 19, 170)); g.setStroke(new java.awt.BasicStroke(3.0F))
+                g.drawLine(rib, y + 17, rib, y + h - 18)
+                g.setColor(new java.awt.Color(95, 105, 103, 95)); g.setStroke(new java.awt.BasicStroke(1.0F))
+                g.drawLine(rib + 2, y + 18, rib + 2, y + h - 18)
+            } else {
+                int rib = y + 36 + random.nextInt(24)
+                g.setColor(new java.awt.Color(13, 18, 19, 160)); g.setStroke(new java.awt.BasicStroke(2.0F))
+                g.drawLine(x + 18, rib, x + w - 18, rib)
+                g.setColor(new java.awt.Color(104, 112, 109, 95)); g.setStroke(new java.awt.BasicStroke(1.0F))
+                g.drawLine(x + 20, rib - 1, x + w - 20, rib - 1)
+            }
+            // Recessed fasteners, not bright chrome bolts.
+            for (def p : [[x + 12, y + 12], [x + w - 13, y + 12], [x + 12, y + h - 13], [x + w - 13, y + h - 13]]) {
+                g.setColor(new java.awt.Color(5, 8, 9)); g.fillOval(p[0] - 3, p[1] - 3, 7, 7)
+                g.setColor(new java.awt.Color(114, 123, 119)); g.drawOval(p[0] - 3, p[1] - 3, 7, 7)
+                g.setColor(new java.awt.Color(180, 185, 176, 220)); g.fillRect(p[0] - 1, p[1] - 1, 2, 1)
+            }
+            if (random.nextInt(5) == 0) {
+                g.setColor(new java.awt.Color(accent.red, accent.green, accent.blue, 145))
+                g.setStroke(new java.awt.BasicStroke(2.0F))
+                if (style == 1) {
+                    g.drawLine(x + 40, y + 14, x + 88, y + 14)
+                    g.fillOval(x + w - 23, y + h - 23, 7, 7)
+                } else if (style == 2) {
+                    g.drawLine(x + 15, y + h - 19, x + 76, y + h - 19)
+                } else if (style == 0) {
+                    g.drawLine(x + 17, y + 26, x + 17, y + 70)
                 }
             }
-            patch(0, 0, 176, 112, new java.awt.Color(48, 56, 55), 'armor')
-            patch(184, 0, 64, 112, new java.awt.Color(37, 47, 49), 'leg')
-            patch(256, 0, 96, 96, new java.awt.Color(54, 61, 59), 'head')
-            patch(360, 0, 96, 96, new java.awt.Color(26, 34, 36), 'detail')
-            patch(0, 144, 128, 96, new java.awt.Color(5, 74, 73), 'glow')
-            patch(136, 144, 128, 96, new java.awt.Color(92, 66, 47), 'copper')
-            javax.imageio.ImageIO.write(image, 'png', out)
-            g.dispose()
+            // Short directional grinding marks catch light at grazing angles.
+            for (int j = 0; j < 18; j++) {
+                int sx = x + 18 + random.nextInt(Math.max(1, w - 35))
+                int sy = y + 18 + random.nextInt(Math.max(1, h - 35))
+                int shade = 73 + random.nextInt(43)
+                int alpha = 20 + random.nextInt(45)
+                g.setColor(new java.awt.Color(shade, shade + 3, shade + 2, alpha))
+                g.setStroke(new java.awt.BasicStroke(1.0F))
+                g.drawLine(sx, sy, Math.min(x + w - 7, sx + 3 + random.nextInt(22)), sy)
+            }
         }
+
+        def material = { int ox, int oy, java.awt.Color base, java.awt.Color accent, int style, long seed ->
+            g.setColor(base); g.fillRect(ox, oy, 512, 512)
+            def random = new java.util.Random(seed)
+            // Broad armour panels instead of a noisy checker pattern. All UV crops land on opaque steel.
+            for (int row = 0; row < 4; row++) {
+                for (int col = 0; col < 4; col++) {
+                    int px = ox + col * 128 + 3
+                    int py = oy + row * 128 + 3
+                    plate(px, py, base, accent, style, random)
+                }
+            }
+            // Fine brushed-metal grain across each material quadrant.
+            for (int i = 0; i < 8500; i++) {
+                int px = ox + 2 + random.nextInt(508)
+                int py = oy + 2 + random.nextInt(508)
+                int shade = 55 + random.nextInt(65)
+                int alpha = 12 + random.nextInt(36)
+                g.setColor(new java.awt.Color(shade, shade + 3, shade + 2, alpha))
+                if (i % 7 == 0) {
+                    g.drawLine(px, py, Math.min(ox + 510, px + 2 + random.nextInt(8)), py)
+                } else {
+                    g.fillRect(px, py, 1, 1)
+                }
+            }
+        }
+
+        // TL: forged leg armour; TR: sensor steel; BL: side appendages; BR: central dark-titanium hull.
+        material(0, 0, new java.awt.Color(43, 51, 52), new java.awt.Color(154, 105, 63), 0, 61021L)
+        material(512, 0, new java.awt.Color(37, 46, 49), new java.awt.Color(47, 142, 137), 1, 61022L)
+        material(0, 512, new java.awt.Color(49, 53, 51), new java.awt.Color(169, 116, 68), 2, 61023L)
+        material(512, 512, new java.awt.Color(34, 41, 43), new java.awt.Color(125, 137, 132), 3, 61024L)
+
+        javax.imageio.ImageIO.write(image, 'png', out)
+        g.dispose()
     }
 }
+
 tasks.named('processResources') { dependsOn tasks.named('generateTripodTexture') }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
