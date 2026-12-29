@@ -32,7 +32,7 @@ public final class AlienMod {
                     .build("tripod"));
 
     public static final RegistryObject<Item> TRIPOD_SPAWN_EGG = ITEMS.register("tripod_spawn_egg",
-            () -> new SpawnEggItem(TRIPOD, 0x252F32, 0x42D7C2, new Item.Properties()));
+            () -> new SpawnEggItem(TRIPOD.get(), 0x252F32, 0x42D7C2, new Item.Properties()));
 
     public AlienMod() {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
