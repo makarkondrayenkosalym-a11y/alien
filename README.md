@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.4.3
+**Version:** 1.4.4
 
 ## Game setup
 - Minecraft 1.20.1
@@ -8,12 +8,12 @@
 - Java 17
 - Spawn command: \`/summon alien:tripod\`
 - The entity inherits from Minecraft's \`IronGolem\` class and uses \`MobCategory.MISC\`.
-- Visual model scale: 9.0×. The rendered walker is roughly 36 blocks tall, but its physical service chassis is deliberately compact (2.2 blocks wide × 3.6 high) so the legs and body can pass through forest canopies instead of colliding with leaves at every height.
+- Visual model scale: 9.0×. The rendered walker is roughly 36 blocks tall. Its registered selection/collision bounds now cover a 12-block-wide × 36-block-tall silhouette, replacing the old 2.2 × 3.6 core that made the visible legs and upper body impossible to target consistently.
 
 ## Articulated movement
 - Every one of the six legs now uses four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an added second independently animated knee joint.
 - Registered Forge's normal entity-gravity attribute (0.08) in the custom attribute supplier; this prevents the null-gravity ticking crash on Forge 1.20.1.
-- The original long metallic beam in each leg is split into three continuous pieces. The split pivots are calculated through the beam's original Blockbench rotation, so the neutral pose preserves the uploaded model's geometry.
+- The original long metallic beam in each leg is split into four continuous rigid pieces. The split pivots are calculated through the beam's original Blockbench rotation, so the neutral pose preserves the uploaded model's geometry.
 - Each leg's root pivot is recentered on the actual upper end of its long strut. The part offset and child cube offsets are shifted together, keeping the resting model in the same position while making hip rotation act from the correct joint instead of an arbitrary Blockbench group origin.
 - Knee and ankle rotate in opposition during lift-off and landing. Small mechanical hubs cover the new hinge points.
 - The gait now uses an alternating three-leg support pattern (left-front/right-middle/left-rear, then the opposite trio), a near-linear planted sweep, an eased lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
@@ -23,9 +23,9 @@
 - Locomotion is driven by six persistent world-space foot anchors. The active tripod support group holds its planted feet while the chassis advances; the other three legs lift, reach forward, sample a real collision top and lock onto it before the support group swaps.
 - The body position is calculated from the planted support triangle rather than being moved by vanilla ground navigation. It follows the height of the supports gradually, allowing actual traversal up connected trunks/branches and down onto lower surfaces when a reachable top exists.
 - The gait clock is synchronized from server to client, so the rendered lift/plant timing follows the actual body traversal instead of relying on a separate limb-swing estimate.
-- Client-side leg pose uses two-link inverse kinematics for hip and knee, then solves the ankle segment against the sampled contact normal. The upper, middle and lower beam lengths stay fixed; the sole stays at its planted world-space point instead of being moved by stretching the lower leg.
+- Client-side leg pose uses a three-link FABRIK solver for hip, knee and hock, then counter-rotates the ankle against the sampled contact normal. All four rigid beam sections keep their authored lengths; the sole stays at its planted world-space point instead of stretching a segment.
 - A four-point surface-height probe estimates the contact slope around the sole. The ankle rotates the final segment to sit flush on uneven tops, while the knee bends outward to preserve a clear mechanical fold.
-- The visible legs and compact collision chassis can pass through leaf volumes. This is a surface-top climber, not a magnetic wall crawler: it does not yet walk upside-down or cling to arbitrary vertical faces, and gaps wider than a leg's reach still require a route around.
+- The central chassis path-clearance probe and planted feet can pass through leaf volumes. This is a surface-top climber, not a magnetic wall crawler: it does not yet walk upside-down or cling to arbitrary vertical faces, and gaps wider than a leg's reach still require a route around.
 
 ## Foot-to-world interaction
 - Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
@@ -46,9 +46,14 @@
 - Sensor pitch travel is widened to follow targets at ground level from the elevated tower.
 - Chassis yaw is limited to 1.45 degrees per tick so a colossal walker turns deliberately rather than snapping like a small mob.
 
+## Pursuit and collision bounds
+- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination more frequently and closes to a 7.5-block stand-off.
+- If the 3D surface graph temporarily cannot connect the current position to the destination, the walker attempts a slow ground-following step. Every fallback step requires a sampled collision surface, a small height change and a clear central chassis; it will not cross gaps, solid walls or unloaded chunks.
+- Entity dimensions are 12 × 36 blocks, covering the full visible body and the six-leg footprint for F3+B, picking and projectile/entity hit tests. The renderer shadow radius is increased to match the larger silhouette.
+
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
-- It detects and follows the nearest non-spectating player within 144 horizontal blocks, approaching from behind and stopping roughly 13 blocks away.
+- It detects and pursues the nearest non-spectating player within 192 blocks, moving toward the player's actual position and stopping roughly 7.5 horizontal blocks away; player facing direction no longer sends the walker behind the player.
 - Player searching and patrol happen only while the entity's chunk is loaded; Minecraft does not tick entities across unloaded chunks or teleport them across the world.
 
 ## Model skeleton
@@ -64,4 +69,4 @@
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.4\`.
