@@ -238,7 +238,7 @@ public final class TripodSurfaceWalker {
             return false;
         }
 
-        // Advance the same authoritative alternating tripod phase used by the normal route.
+        // Advance the same authoritative sequential six-leg phase used by the normal route.
         // World-space planted feet, not the player vector, determine the chassis displacement.
         gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
         updateFootCycle(support.y());
@@ -255,7 +255,7 @@ public final class TripodSurfaceWalker {
         double moveY = Mth.clamp(dy * 0.22D, -0.055D, 0.075D);
         Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
 
-        if (Math.abs(moveX) + Math.abs(moveY) + Math.abs(moveZ) < 0.0005D
+        if (Math.abs(horizontalStep.x) + Math.abs(moveY) + Math.abs(horizontalStep.z) < 0.0005D
                 || !bodyClearAt(next.x, next.y, next.z)) {
             entity.setNoGravity(false);
             entity.setWalkerMotion(gaitPhase, false);
@@ -401,7 +401,7 @@ public final class TripodSurfaceWalker {
         double forwardDelta = dx * forwardX + dz * forwardZ;
         double lateralDelta = dx * rightX + dz * rightZ;
 
-        double forwardStep = Mth.clamp(forwardDelta * 0.34D, -forwardLimit, forwardLimit);
+        double forwardStep = Mth.clamp(forwardDelta * 0.34D, 0.0D, forwardLimit);
         double lateralLimit = Math.min(0.025D, forwardLimit * 0.16D);
         double lateralStep = Mth.clamp(lateralDelta * 0.18D, -lateralLimit, lateralLimit);
         return new Vec3(
