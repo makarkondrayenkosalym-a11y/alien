@@ -549,11 +549,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         return t * t * (3.0F - 2.0F * t);
     }
 
-    private static float smoothStep(float value) {
-        float t = Mth.clamp(value, 0.0F, 1.0F);
-        return t * t * (3.0F - 2.0F * t);
-    }
-
     @Override
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
