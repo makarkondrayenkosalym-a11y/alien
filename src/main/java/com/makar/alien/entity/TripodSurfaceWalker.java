@@ -31,7 +31,7 @@ public final class TripodSurfaceWalker {
 
     private static final float STANCE_FRACTION = 0.68F;
     private static final float STRIDE_LENGTH = 4.0F;
-    private static final float GAIT_RATE = Mth.TWO_PI / 86.0F;
+    public static final float GAIT_RATE = Mth.TWO_PI / 86.0F;
     private static final double MAX_STEP_UP = 7.0D;
     private static final double MAX_STEP_DOWN = 6.0D;
     private static final int MAX_SEARCH_NODES = 1800;
