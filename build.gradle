@@ -5,9 +5,9 @@ plugins {
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
 }
 
-version = '1.0.0'
+version = '1.1.0'
 group = 'com.makar.alien'
-base { archivesName = 'Alien-Tripod' }
+base { archivesName = 'Alien-Hexapod' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 minecraft {
@@ -36,11 +36,11 @@ processResources {
         forge_version_range: '[47.2.0,)',
         loader_version_range: '[47,)',
         mod_id: 'alien',
-        mod_name: 'Alien Tripod',
+        mod_name: 'Alien Hexapod Stalker',
         mod_license: 'All Rights Reserved',
         mod_version: project.version,
         mod_authors: 'Makar',
-        mod_description: 'A colossal three-legged alien war machine.'
+        mod_description: 'A colossal six-legged alien war machine with three articulated leg pairs.'
     ]
     inputs.properties replaceProperties
     filesMatching(['META-INF/mods.toml']) { expand replaceProperties }

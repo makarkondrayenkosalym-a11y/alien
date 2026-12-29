@@ -28,7 +28,7 @@ jobs:
       - name: Upload mod jar
         uses: actions/upload-artifact@v4
         with:
-          name: Alien-Tripod-1.0.0
+          name: Alien-Hexapod-1.1.0
           path: build/libs/*.jar
           if-no-files-found: error
       - name: Publish tagged release
