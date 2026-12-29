@@ -53,7 +53,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     // Three active legs share the same 120-degree travelling wave as the server controller.
     private static final float[] LEG_PHASE = {
             0.0F, 0.0F, Mth.TWO_PI * (1.0F / 3.0F),
-            0.0F, Mth.TWO_PI * (2.0F / 3.0F), 0.0F
+            0.0F, 0.0F, Mth.TWO_PI * (2.0F / 3.0F)
     };
     private static final float[] LEG_SIDE_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
 

@@ -30,7 +30,7 @@ public final class TripodSurfaceWalker {
     // Each active leg is one point in a 120-degree wave around the machine.
     private static final float[] PHASE = {
             0.0F, 0.0F, Mth.TWO_PI * (1.0F / 3.0F),
-            0.0F, Mth.TWO_PI * (2.0F / 3.0F), 0.0F
+            0.0F, 0.0F, Mth.TWO_PI * (2.0F / 3.0F)
     };
 
     // The 22% swing windows are separated by 120-degree phase offsets.
@@ -40,7 +40,7 @@ public final class TripodSurfaceWalker {
     public static final float STEP_LIFT = 3.25F;
 
     public static boolean isLegActive(int index) {
-        return index == 0 || index == 2 || index == 4;
+        return index == 0 || index == 2 || index == 5;
     }
     public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.78F;

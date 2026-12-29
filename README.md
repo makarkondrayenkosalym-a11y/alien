@@ -56,7 +56,7 @@
 - The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
 - The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
 ## Cinematic three-leg tripod gait (1.6.0)
-- The six authored leg groups are reduced to one visible alternating tripod set: three legs remain active, and the other three are hidden and excluded from the foot-support solver.
+- The six authored leg groups are reduced to a well-spaced three-leg triangle (front-right, middle-left, rear-right); the other three are hidden and excluded from the foot-support solver.
 - Only one of the three legs swings at a time. The other two carry the chassis while the lifted leg reaches forward and plants on a sampled collision surface.
 - Each foot stays planted for 78% of the gait cycle; the three active phases are spaced 120 degrees apart, so the swing windows never overlap.
 - The complete planted sweep spans 19 blocks, with each foot reaching up to 9.5 blocks ahead before it plants; the foot lifts through a 3.25-block recovery arc.
