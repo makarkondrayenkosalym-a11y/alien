@@ -30,8 +30,9 @@ public final class TripodSurfaceWalker {
     // Rear-left -> rear-right -> middle-left -> middle-right -> front-left -> front-right.
     // The phase wave travels along the body, one leg at a time.
     private static final float[] PHASE = {
-            Mth.TWO_PI * (2.0F / 6.0F), Mth.PI, Mth.TWO_PI * (5.0F / 6.0F),
-            Mth.TWO_PI * (4.0F / 6.0F), 0.0F, Mth.TWO_PI * (1.0F / 6.0F)
+            Mth.TWO_PI * (3.0F / 6.0F), Mth.TWO_PI * (2.0F / 6.0F), 0.0F,
+            Mth.TWO_PI * (1.0F / 6.0F), Mth.TWO_PI * (5.0F / 6.0F),
+            Mth.TWO_PI * (4.0F / 6.0F)
     };
 
     // 84% stance leaves a single 16%-cycle swing window for each of the six phase-offset legs.
