@@ -49,7 +49,7 @@ tasks.register('generateTripodTexture') {
         // The UVs use four 1024x1024 quadrants. Draw at half-scale coordinates for a crisp, seamless atlas.
         g.scale(2.0, 2.0)
 
-        def metal = { int ox, int oy, java.awt.Color[] tones, long seed, boolean polished ->
+        def metal = { ox, oy, tones, seed, polished ->
             g.setClip(ox, oy, 512, 512)
             float[] stops = [0.0F, 0.18F, 0.34F, 0.47F, 0.55F, 0.76F, 1.0F] as float[]
             g.setPaint(new java.awt.LinearGradientPaint(
