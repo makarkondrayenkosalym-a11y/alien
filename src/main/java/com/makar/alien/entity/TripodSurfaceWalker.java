@@ -346,32 +346,33 @@ public final class TripodSurfaceWalker {
                     if (shape.isEmpty()) {
                         continue;
                     }
-                    AABB bounds = shape.bounds();
-                    if (bounds.maxY <= 0.02D) {
-                        continue;
-                    }
+                    for (AABB bounds : shape.toAabbs()) {
+                        if (bounds.maxY <= 0.02D) {
+                            continue;
+                        }
 
-                    double surfaceY = by + bounds.maxY;
-                    if (surfaceY - preferredY > 7.5D || preferredY - surfaceY > 6.0D) {
-                        continue;
-                    }
-                    double surfaceX = pos.getX() + Mth.clamp(x - pos.getX(), bounds.minX, bounds.maxX);
-                    double surfaceZ = pos.getZ() + Mth.clamp(z - pos.getZ(), bounds.minZ, bounds.maxZ);
-                    double offX = surfaceX - x;
-                    double offZ = surfaceZ - z;
-                    double horizontalSqr = offX * offX + offZ * offZ;
-                    if (horizontalSqr > 1.05D) {
-                        continue;
-                    }
+                        double surfaceY = by + bounds.maxY;
+                        if (surfaceY - preferredY > 7.5D || preferredY - surfaceY > 6.0D) {
+                            continue;
+                        }
+                        double surfaceX = pos.getX() + Mth.clamp(x - pos.getX(), bounds.minX, bounds.maxX);
+                        double surfaceZ = pos.getZ() + Mth.clamp(z - pos.getZ(), bounds.minZ, bounds.maxZ);
+                        double offX = surfaceX - x;
+                        double offZ = surfaceZ - z;
+                        double horizontalSqr = offX * offX + offZ * offZ;
+                        if (horizontalSqr > 1.05D) {
+                            continue;
+                        }
 
-                    double score = horizontalSqr * 3.5D + Math.abs(surfaceY - preferredY) * 0.22D;
-                    if ((state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES))
-                            && surfaceY > preferredY + 0.25D) {
-                        score -= 0.18D;
-                    }
-                    if (score < bestScore) {
-                        bestScore = score;
-                        best = new Vec3(surfaceX, surfaceY, surfaceZ);
+                        double score = horizontalSqr * 3.5D + Math.abs(surfaceY - preferredY) * 0.22D;
+                        if ((state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES))
+                                && surfaceY > preferredY + 0.25D) {
+                            score -= 0.18D;
+                        }
+                        if (score < bestScore) {
+                            bestScore = score;
+                            best = new Vec3(surfaceX, surfaceY, surfaceZ);
+                        }
                     }
                 }
             }
@@ -407,17 +408,18 @@ public final class TripodSurfaceWalker {
                 if (shape.isEmpty()) {
                     continue;
                 }
-                AABB bounds = shape.bounds();
-                if (bounds.maxY <= 0.02D
-                        || bounds.minX > 0.5D || bounds.maxX < 0.5D
-                        || bounds.minZ > 0.5D || bounds.maxZ < 0.5D) {
-                    continue;
+                for (AABB bounds : shape.toAabbs()) {
+                    if (bounds.maxY <= 0.02D
+                            || bounds.minX > 0.5D || bounds.maxX < 0.5D
+                            || bounds.minZ > 0.5D || bounds.maxZ < 0.5D) {
+                        continue;
+                    }
+                    double surfaceY = by + bounds.maxY;
+                    if (!bodyClearAt(x + 0.5D, surfaceY, z + 0.5D)) {
+                        continue;
+                    }
+                    sampled.add(new SurfaceNode(x, (int) Math.round(surfaceY * 16.0D), z));
                 }
-                double surfaceY = by + bounds.maxY;
-                if (!bodyClearAt(x + 0.5D, surfaceY, z + 0.5D)) {
-                    continue;
-                }
-                sampled.add(new SurfaceNode(x, (int) Math.round(surfaceY * 16.0D), z));
             }
             routeSurfaceCache.put(column, sampled);
         }
