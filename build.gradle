@@ -146,6 +146,24 @@ tasks.register('generateTripodTexture') {
     }
 }
 
-tasks.named('processResources') { dependsOn tasks.named('generateTripodTexture') }
+// Restore the ForgeGradle metadata expansion; without it mods.toml ships literal placeholders.
+processResources {
+    var replaceProperties = [
+            minecraft_version: '1.20.1',
+            minecraft_version_range: '[1.20.1,1.20.2)',
+            forge_version: '47.2.0',
+            forge_version_range: '[47.2.0,)',
+            loader_version_range: '[47,)',
+            mod_id: 'alien',
+            mod_name: 'Alien Hexapod Stalker',
+            mod_license: 'All Rights Reserved',
+            mod_version: project.version,
+            mod_authors: 'Makar',
+            mod_description: 'A colossal alien walker using the original six-legged Blockbench model.'
+    ]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/mods.toml']) { expand replaceProperties }
+    dependsOn tasks.named('generateTripodTexture')
+}
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
