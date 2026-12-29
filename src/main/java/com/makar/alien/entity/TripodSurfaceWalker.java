@@ -29,9 +29,9 @@ public final class TripodSurfaceWalker {
     private static final float[] FOOT_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
     private static final float[] PHASE = {Mth.PI, 0.0F, Mth.PI, 0.0F, 0.0F, Mth.PI};
 
-    private static final float STANCE_FRACTION = 0.68F;
-    private static final float STRIDE_LENGTH = 4.0F;
-    public static final float GAIT_RATE = Mth.TWO_PI / 86.0F;
+    private static final float STANCE_FRACTION = 0.50F;
+    private static final float STRIDE_LENGTH = 4.8F;
+    public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
     private static final double MAX_STEP_UP = 7.0D;
     private static final double MAX_STEP_DOWN = 6.0D;
     private static final int MAX_SEARCH_NODES = 1800;
@@ -204,13 +204,14 @@ public final class TripodSurfaceWalker {
         Vec3 heading = toTarget.normalize();
         float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
         float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
-        entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -1.45F, 1.45F));
+        entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -1.15F, 1.15F));
 
-        // Move at a deliberate, heavy pace while checking the actual ground below the next step.
-        double stepDistance = Math.min(0.13D, Math.sqrt(distanceSqr));
-        double nextX = current.x + heading.x * stepDistance;
-        double nextZ = current.z + heading.z * stepDistance;
-        SurfaceNode support = nearestSurface(Mth.floor(nextX), Mth.floor(nextZ), current.y);
+        // This path is used when the surface graph has no route. It may still walk
+        // across ordinary supported ground, but it must not slide the entity directly.
+        double probeDistance = Math.min(0.13D, Math.sqrt(distanceSqr));
+        double probeX = current.x + heading.x * probeDistance;
+        double probeZ = current.z + heading.z * probeDistance;
+        SurfaceNode support = nearestSurface(Mth.floor(probeX), Mth.floor(probeZ), current.y);
         if (support == null) {
             entity.setNoGravity(false);
             entity.setWalkerMotion(gaitPhase, false);
@@ -224,8 +225,27 @@ public final class TripodSurfaceWalker {
             return false;
         }
 
-        double nextY = current.y + Mth.clamp(heightDelta * 0.28D, -0.07D, 0.08D);
-        if (!bodyClearAt(nextX, nextY, nextZ)) {
+        // Advance the same authoritative alternating tripod phase used by the normal route.
+        // World-space planted feet, not the player vector, determine the chassis displacement.
+        gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
+        updateFootCycle(support.y());
+        Vec3 supportedBody = calculateBodyFromSupport();
+        if (supportedBody == null) {
+            entity.setNoGravity(false);
+            entity.setWalkerMotion(gaitPhase, false);
+            return false;
+        }
+
+        double dx = supportedBody.x - current.x;
+        double dy = supportedBody.y - current.y;
+        double dz = supportedBody.z - current.z;
+        double moveX = Mth.clamp(dx * 0.34D, -0.105D, 0.105D);
+        double moveZ = Mth.clamp(dz * 0.34D, -0.105D, 0.105D);
+        double moveY = Mth.clamp(dy * 0.22D, -0.055D, 0.075D);
+        Vec3 next = current.add(moveX, moveY, moveZ);
+
+        if (Math.abs(moveX) + Math.abs(moveY) + Math.abs(moveZ) < 0.0005D
+                || !bodyClearAt(next.x, next.y, next.z)) {
             entity.setNoGravity(false);
             entity.setWalkerMotion(gaitPhase, false);
             return false;
@@ -233,11 +253,8 @@ public final class TripodSurfaceWalker {
 
         entity.setNoGravity(true);
         entity.setDeltaMovement(Vec3.ZERO);
-        entity.setPos(nextX, nextY, nextZ);
+        entity.setPos(next.x, next.y, next.z);
         entity.resetFallDistance();
-
-        gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
-        updateFootCycle(support.y());
         entity.setWalkerMotion(gaitPhase, true);
         stuckTicks = 0;
         return true;
@@ -327,7 +344,7 @@ public final class TripodSurfaceWalker {
                 Vec3 start = swingStarts[i];
                 Vec3 end = swingTargets[i];
                 Vec3 interpolated = start.lerp(end, eased);
-                double lift = Math.sin(t * Math.PI) * 1.25D;
+                double lift = Math.sin(t * Math.PI) * 1.75D;
                 footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
             }
             swinging[i] = nowSwinging[i];
@@ -369,7 +386,9 @@ public final class TripodSurfaceWalker {
             count++;
         }
 
-        if (count == 0) {
+        // A true alternating tripod must keep three confirmed feet on the ground.
+        // Never translate the chassis from one or two points, which would look like a glide.
+        if (count < 3) {
             return null;
         }
         return new Vec3(sumX / count, sumY / count, sumZ / count);

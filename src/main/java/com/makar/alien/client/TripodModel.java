@@ -702,13 +702,13 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         if (phase < 0.0F) {
             phase += Mth.TWO_PI;
         }
-        float stanceEnd = Mth.TWO_PI * 0.68F;
+        float stanceEnd = Mth.TWO_PI * 0.50F;
         float strideLocalZ;
         if (phase < stanceEnd) {
-            strideLocalZ = 2.0F - (phase / stanceEnd) * 4.0F;
+            strideLocalZ = 2.4F - (phase / stanceEnd) * 4.8F;
         } else {
             float swing = (phase - stanceEnd) / (Mth.TWO_PI - stanceEnd);
-            strideLocalZ = -2.0F + swing * 4.0F;
+            strideLocalZ = -2.4F + swing * 4.8F;
         }
         float localZ = FOOT_LOCAL_Z[legIndex] + strideLocalZ;
         double footX = entity.getX() + cos * FOOT_LOCAL_X[legIndex] + sin * localZ;
@@ -880,10 +880,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         double baseWorldZ = entityZ - sin * FOOT_LOCAL_X[index] + cos * FOOT_LOCAL_Z[index];
         float strideLocalZ;
         if (step < stanceEnd) {
-            strideLocalZ = 2.0F - (step / stanceEnd) * 4.0F;
+            strideLocalZ = 2.4F - (step / stanceEnd) * 4.8F;
         } else {
             float swingProgress = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
-            strideLocalZ = -2.0F + swingProgress * 4.0F;
+            strideLocalZ = -2.4F + swingProgress * 4.8F;
         }
         double projectedFootX = baseWorldX + sin * strideLocalZ;
         double projectedFootZ = baseWorldZ + cos * strideLocalZ;
@@ -908,8 +908,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
             double forwardX = -Mth.sin(yaw);
             double forwardZ = Mth.cos(yaw);
-            double targetX = baseWorldX + forwardX * 2.0D;
-            double targetZ = baseWorldZ + forwardZ * 2.0D;
+            double targetX = baseWorldX + forwardX * 2.4D;
+            double targetZ = baseWorldZ + forwardZ * 2.4D;
             SurfaceContact targetContact = findFootSurfaceAt(entity, targetX, targetZ, entityY);
             if (targetContact.valid) {
                 double landedX = targetX + cos * targetContact.localOffsetX
@@ -940,7 +940,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             Vec3 start = cache.swingStarts[index];
             Vec3 target = cache.swingTargets[index];
             Vec3 blended = start.lerp(target, eased);
-            worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * 1.25D, blended.z);
+            worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * 1.75D, blended.z);
         }
 
         solveAnchoredLeg(entity, index, worldFoot,
@@ -1192,7 +1192,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float slowSway = Mth.sin(ageInTicks * 0.018F);
 
         // A heavy hexapod keeps each foot planted for most of its cycle.
-        final float stanceEnd = Mth.TWO_PI * 0.68F;
+        final float stanceEnd = Mth.TWO_PI * 0.50F;
         float supportX = 0.0F;
         float supportZ = 0.0F;
         float supportCount = 0.0F;
@@ -1245,7 +1245,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         // The chassis gently follows the plane formed by the three planted feet instead of
         // staying perfectly level when one side stands on a ridge, log or raised branch.
-        assembly.y = ROOT_Y + idle * 0.14F + liftBob * 0.08F * walk
+        assembly.y = ROOT_Y + idle * 0.14F + liftBob * 0.18F * walk
                 - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.24F;
         assembly.xRot = Mth.clamp(-supportLeanZ * 0.0045F, -0.018F, 0.018F)
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
@@ -1302,13 +1302,13 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             // Tree and raised-branch contacts fold the leg at the hip and knee instead of
             // stretching a single lower segment into a visibly detached foot.
             float hipClimb = climbBlend * 0.42F;
-            float hipSwing = stride * 0.66F * walk + idleProbe * 0.45F - hipClimb;
+            float hipSwing = stride * 0.82F * walk + idleProbe * 0.45F - hipClimb;
             legs[i].xRot = baseLegX[i] + hipSwing;
             legs[i].yRot = baseLegY[i] + LEG_SIDE_SIGN[i] * (0.020F + lift * 0.030F);
             legs[i].zRot = baseLegZ[i] + LEG_SIDE_SIGN[i] * (0.022F + (1.0F - support) * 0.020F);
 
             float terrainFlex = Mth.clamp(terrainDelta * 0.020F, -0.10F, 0.13F) * contactWeight;
-            float kneeFlex = walk * (lift * 0.66F + touchdown * 0.060F)
+            float kneeFlex = walk * (lift * 0.84F + touchdown * 0.11F)
                     + terrainFlex + climbBlend * 0.82F + idleProbe * 0.25F;
             float kneeSide = walk * lift * 0.060F + terrainDelta * 0.006F * contactWeight;
 

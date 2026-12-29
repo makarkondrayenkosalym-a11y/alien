@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.4.5
+**Version:** 1.4.6
 
 ## Game setup
 - Minecraft 1.20.1
@@ -55,6 +55,14 @@
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
 - The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
+## Physical alternating tripod gait (1.4.6)
+- The six legs now use a true 50/50 alternating tripod cycle: one three-leg group is planted while the opposite group lifts, reaches, and plants; the groups then exchange roles.
+- The complete three-foot support group is required before the chassis is advanced. One or two surviving anchors are not accepted as a walking base.
+- The stride sweep is increased to 4.8 blocks and the full gait cycle is slowed to 104 ticks, giving the machine a deliberate heavy cadence rather than a fast sliding shuffle.
+- Both the normal surface route and the route-fallback now move the chassis from the world-space planted-foot anchors. The fallback no longer applies a direct player-directed body translation.
+- Swing feet rise through a 1.75-block recovery arc, with stronger knee flexion and visible body weight transfer during each alternating step.
+- Client-side ground sampling uses the same stance ratio, stride length, landing reach and lift height as the authoritative server gait.
+
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
 - It detects and pursues the nearest non-spectating player within 192 blocks, moving toward the player's actual position and stopping roughly 7.5 horizontal blocks away; player facing direction no longer sends the walker behind the player.
@@ -73,4 +81,4 @@
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.5\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.6\`.
