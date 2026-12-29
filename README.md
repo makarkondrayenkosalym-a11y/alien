@@ -27,7 +27,7 @@
 
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
-- It detects and follows the nearest non-spectating player within 144 horizontal blocks, approaching from behind and stopping roughly 12 blocks away.
+- It detects and follows the nearest non-spectating player within 144 horizontal blocks, approaching from behind and stopping roughly 13 blocks away.
 - Player searching and patrol happen only while the entity's chunk is loaded; Minecraft does not tick entities across unloaded chunks or teleport them across the world.
 
 ## Model skeleton
