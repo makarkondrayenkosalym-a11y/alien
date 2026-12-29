@@ -90,7 +90,8 @@ public final class TripodEntity extends IronGolem {
 
     @Override
     protected float getStandingEyeHeight(Pose pose, EntityDimensions dimensions) {
-        return dimensions.height * 0.88F;
+        // The entity's collision chassis is compact, but its visible sensor sits high on the tower.
+        return 30.0F;
     }
 
     @Override
