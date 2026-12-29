@@ -273,7 +273,8 @@ public final class TripodEntity extends IronGolem {
                 return;
             }
 
-            this.walker.getLookControl().setLookAt(this.target, 22.0F, 18.0F);
+            // Let the upper sensor track the subject independently from the chassis.
+            this.walker.getLookControl().setLookAt(this.target, 26.0F, 38.0F);
             if (this.repathDelay-- > 0) {
                 return;
             }
