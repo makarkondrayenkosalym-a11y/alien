@@ -25,10 +25,10 @@ jobs:
           gradle-version: '8.8'
       - name: Build Forge mod
         run: gradle --no-daemon build
-      - name: Upload mod jar
+      - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Alien-Hexapod-1.1.1
+          name: Alien-Hexapod-1.2.0
           path: build/libs/*.jar
           if-no-files-found: error
       - name: Publish tagged release
