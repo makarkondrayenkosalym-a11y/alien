@@ -66,12 +66,17 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private final float[] baseLegY = new float[6];
     private final float[] baseLegZ = new float[6];
     private final float[] baseKneeX = new float[6];
+    private final float[] baseKneeRotY = new float[6];
     private final float[] baseKneeY = new float[6];
     private final float[] baseKneeZ = new float[6];
+    private final float[] baseKneePosX = new float[6];
+    private final float[] baseKneePosZ = new float[6];
     private final float[] baseFootX = new float[6];
+    private final float[] baseFootRotY = new float[6];
     private final float[] baseFootY = new float[6];
     private final float[] baseFootZ = new float[6];
     private final float[] baseFootPosX = new float[6];
+    private final float[] baseFootPosY = new float[6];
     private final float[] baseFootPosZ = new float[6];
 
     private final float baseSensorX;
@@ -97,12 +102,17 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             baseLegY[i] = legs[i].yRot;
             baseLegZ[i] = legs[i].zRot;
             baseKneeX[i] = knees[i].xRot;
+            baseKneeRotY[i] = knees[i].yRot;
             baseKneeY[i] = knees[i].y;
             baseKneeZ[i] = knees[i].zRot;
+            baseKneePosX[i] = knees[i].x;
+            baseKneePosZ[i] = knees[i].z;
             baseFootX[i] = feet[i].xRot;
+            baseFootRotY[i] = feet[i].yRot;
             baseFootY[i] = feet[i].y;
             baseFootZ[i] = feet[i].zRot;
             baseFootPosX[i] = feet[i].x;
+            baseFootPosY[i] = feet[i].y;
             baseFootPosZ[i] = feet[i].z;
         }
 
@@ -577,6 +587,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private double lastEntityZ;
         private float lastEntityYaw;
         private boolean poseInitialized;
+        private boolean gaitInitialized;
+        private float renderGaitPhase;
+        private float lastGaitAge;
         private boolean initialized;
     }
 
@@ -778,8 +791,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
             double forwardX = -Mth.sin(yaw);
             double forwardZ = Mth.cos(yaw);
-            double targetX = baseWorldX + forwardX * 4.0D;
-            double targetZ = baseWorldZ + forwardZ * 4.0D;
+            double targetX = baseWorldX + forwardX * 2.0D;
+            double targetZ = baseWorldZ + forwardZ * 2.0D;
             SurfaceContact targetContact = findFootSurfaceAt(entity, targetX, targetZ, entityY);
             float contactCos = cos;
             float contactSin = sin;
@@ -804,19 +817,148 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * 0.90D, blended.z);
         }
 
-        double deltaX = worldFoot.x - baseWorldX;
-        double deltaZ = worldFoot.z - baseWorldZ;
-        float localDeltaX = (float) (cos * deltaX - sin * deltaZ);
-        float localDeltaZ = (float) (sin * deltaX + cos * deltaZ);
-        feet[index].x = baseFootPosX[index] + localDeltaX * 16.0F;
-        feet[index].y = baseFootY[index] - (float) (worldFoot.y - entityY) * 16.0F;
-        feet[index].z = baseFootPosZ[index] + localDeltaZ * 16.0F;
+        solveAnchoredLeg(entity, index, worldFoot);
 
         cache.lastEntityX = entityX;
         cache.lastEntityY = entityY;
         cache.lastEntityZ = entityZ;
         cache.lastEntityYaw = entity.getYRot();
         cache.poseInitialized = true;
+    }
+
+    private void solveAnchoredLeg(TripodEntity entity, int index, Vec3 worldFoot) {
+        // Convert the locked world-space sole point into the model's assembly coordinates.
+        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(renderYaw);
+        float sin = Mth.sin(renderYaw);
+        double dx = worldFoot.x - entity.getX();
+        double dz = worldFoot.z - entity.getZ();
+        float localX = (float) (cos * dx - sin * dz) * 16.0F;
+        float localZ = (float) (sin * dx + cos * dz) * 16.0F;
+        float localY = -(float) (worldFoot.y - entity.getY()) * 16.0F;
+
+        Vector3f targetInAssembly = new Vector3f(
+                localX - assembly.x,
+                localY - assembly.y,
+                localZ - assembly.z);
+        Quaternionf assemblyRotation = new Quaternionf().rotationZYX(
+                assembly.zRot, assembly.yRot, assembly.xRot);
+        assemblyRotation.invert().transform(targetInAssembly);
+
+        Vector3f hipPosition = new Vector3f(legs[index].x, legs[index].y, legs[index].z);
+        Vector3f targetFromHip = targetInAssembly.sub(hipPosition);
+
+        Quaternionf baseHip = new Quaternionf().rotationZYX(
+                baseLegZ[index], baseLegY[index], baseLegX[index]);
+        Quaternionf baseKnee = new Quaternionf().rotationZYX(
+                baseKneeZ[index], baseKneeRotY[index], baseKneeX[index]);
+        Quaternionf baseFoot = new Quaternionf().rotationZYX(
+                baseFootZ[index], baseFootRotY[index], baseFootX[index]);
+        Quaternionf baseFull = new Quaternionf(baseHip).mul(baseKnee).mul(baseFoot);
+
+        Vector3f firstLink = new Vector3f(baseKneePosX[index], baseKneeY[index], baseKneePosZ[index]);
+        Vector3f secondLink = new Vector3f(baseFootPosX[index], baseFootPosY[index], baseFootPosZ[index]);
+        float firstLength = firstLink.length();
+        float secondLength = secondLink.length();
+        if (firstLength < 0.01F || secondLength < 0.01F) {
+            return;
+        }
+
+        // The final 30% of the authored beam runs from the ankle pivot to the sole.
+        // Keep that segment's length and neutral foot orientation instead of stretching the ankle.
+        float lowerLength = secondLength * (0.30F / 0.34F);
+        Vector3f lowerLink = new Vector3f(secondLink).normalize().mul(lowerLength);
+        baseFull.transform(lowerLink);
+        Vector3f ankleTargetAssembly = new Vector3f(targetFromHip).sub(lowerLink);
+
+        Quaternionf inverseBaseHip = new Quaternionf(baseHip).invert();
+        Vector3f ankleTargetLeg = inverseBaseHip.transform(new Vector3f(ankleTargetAssembly));
+        float distance = ankleTargetLeg.length();
+        if (distance < 0.001F) {
+            return;
+        }
+
+        float minReach = Math.abs(firstLength - secondLength) + 0.02F;
+        float maxReach = firstLength + secondLength - 0.02F;
+        float clampedDistance = Mth.clamp(distance, minReach, maxReach);
+        Vector3f targetDirection = new Vector3f(ankleTargetLeg).normalize();
+        ankleTargetLeg = new Vector3f(targetDirection).mul(clampedDistance);
+
+        // Choose a stable knee bend plane. The preferred bend points outward from the chassis,
+        // which prevents all six knees from folding into the same central plane.
+        Vector3f bendDirection = new Vector3f(LEG_SIDE_SIGN[index], 0.0F, 0.0F);
+        bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
+        if (bendDirection.lengthSqr() < 0.0001F) {
+            bendDirection.set(0.0F, 0.0F, 1.0F);
+            bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
+        }
+        bendDirection.normalize();
+
+        float along = (firstLength * firstLength + clampedDistance * clampedDistance
+                - secondLength * secondLength) / (2.0F * clampedDistance);
+        float bendHeight = (float) Math.sqrt(Math.max(0.0F,
+                firstLength * firstLength - along * along));
+        Vector3f desiredKnee = new Vector3f(targetDirection).mul(along)
+                .fma(bendHeight, bendDirection);
+
+        Quaternionf hipDelta = new Quaternionf().rotationTo(
+                new Vector3f(firstLink).normalize(), new Vector3f(desiredKnee).normalize());
+        Quaternionf solvedHip = new Quaternionf(baseHip).mul(hipDelta);
+
+        Vector3f desiredSecondLink = new Vector3f(ankleTargetAssembly)
+                .sub(solvedHip.transform(new Vector3f(firstLink)));
+        Vector3f secondInHipFrame = new Quaternionf(solvedHip).invert()
+                .transform(desiredSecondLink);
+        Vector3f secondAfterBaseKnee = new Quaternionf(baseKnee).invert()
+                .transform(secondInHipFrame);
+        Quaternionf kneeDelta = new Quaternionf().rotationTo(
+                new Vector3f(secondLink).normalize(), new Vector3f(secondAfterBaseKnee).normalize());
+        Quaternionf solvedKnee = new Quaternionf(baseKnee).mul(kneeDelta);
+
+        // Counter-rotate the ankle so the foot plate stays level while the two load-bearing
+        // struts bend. The lower segment retains its authored length and does not detach.
+        Quaternionf solvedParent = new Quaternionf(solvedHip).mul(solvedKnee);
+        Quaternionf solvedFoot = new Quaternionf(solvedParent).invert().mul(baseFull);
+
+        applyPartRotation(legs[index], solvedHip);
+        applyPartRotation(knees[index], solvedKnee);
+        applyPartRotation(feet[index], solvedFoot);
+
+        // No animated translation is allowed to accumulate in the pivots.
+        knees[index].x = baseKneePosX[index];
+        knees[index].y = baseKneeY[index];
+        knees[index].z = baseKneePosZ[index];
+        feet[index].x = baseFootPosX[index];
+        feet[index].y = baseFootPosY[index];
+        feet[index].z = baseFootPosZ[index];
+    }
+
+    private static void applyPartRotation(ModelPart part, Quaternionf rotation) {
+        Vector3f euler = rotation.getEulerAnglesZYX(new Vector3f());
+        part.xRot = euler.x;
+        part.yRot = euler.y;
+        part.zRot = euler.z;
+    }
+
+    private float getRenderGaitPhase(TripodEntity entity, SurfaceCache cache, float ageInTicks) {
+        float authoritativePhase = entity.getWalkerGaitPhase();
+        if (!cache.gaitInitialized) {
+            cache.renderGaitPhase = authoritativePhase;
+            cache.lastGaitAge = ageInTicks;
+            cache.gaitInitialized = true;
+            return cache.renderGaitPhase;
+        }
+
+        float elapsed = Mth.clamp(ageInTicks - cache.lastGaitAge, 0.0F, 1.0F);
+        if (entity.isWalkerMoving()) {
+            cache.renderGaitPhase += elapsed * TripodSurfaceWalker.GAIT_RATE;
+        } else {
+            cache.renderGaitPhase = authoritativePhase;
+        }
+        float phaseError = Mth.wrapRadians(authoritativePhase - cache.renderGaitPhase);
+        cache.renderGaitPhase = (cache.renderGaitPhase + phaseError * 0.42F + Mth.TWO_PI) % Mth.TWO_PI;
+        cache.lastGaitAge = ageInTicks;
+        return cache.renderGaitPhase;
     }
 
     @Override
@@ -832,11 +974,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     @Override
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
-        float walk = Mth.clamp(limbSwingAmount, 0.0F, 1.0F);
-        float cycle = limbSwing * 0.56F;
+        SurfaceCache contacts = getSurfaceCache(entity);
+        float walk = entity.isWalkerMoving() ? 1.0F : 0.0F;
+        float cycle = getRenderGaitPhase(entity, contacts, ageInTicks);
         float idle = Mth.sin(ageInTicks * 0.035F);
         float slowSway = Mth.sin(ageInTicks * 0.018F);
-        SurfaceCache contacts = getSurfaceCache(entity);
 
         // A heavy hexapod keeps each foot planted for most of its cycle.
         final float stanceEnd = Mth.TWO_PI * 0.68F;
@@ -958,8 +1100,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float kneeSide = walk * lift * 0.060F + terrainDelta * 0.006F * contactWeight;
 
             knees[i].xRot = baseKneeX[i] + kneeFlex;
-            // Split the remaining height correction over both moving joints.
-            knees[i].y = baseKneeY[i] - terrainDelta * 1.0F * contactWeight;
+            // IK below positions the knee and ankle pivots without stretching either segment.
+            knees[i].y = baseKneeY[i];
             knees[i].zRot = baseKneeZ[i] + LEG_SIDE_SIGN[i] * kneeSide;
 
             // The ankle counters both moving joints and keeps the foot pad close to horizontal.
