@@ -137,7 +137,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float stride = Mth.cos(step) * walk;
             legs[i].xRot = X_BASE[i] + stride * 0.15F;
             legs[i].zRot = Z_BASE[i] + Mth.sin(step) * 0.075F * walk;
-            knees[i].xRot = 0.08F + Mth.max(0, Mth.sin(step + 0.35F)) * 0.30F * walk;
+            knees[i].xRot = 0.08F + Mth.max(0.0F, Mth.sin(step + 0.35F)) * 0.30F * walk;
         }
     }
 }
