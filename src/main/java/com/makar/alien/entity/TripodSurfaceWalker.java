@@ -90,7 +90,8 @@ public final class TripodSurfaceWalker {
         }
 
         entity.getNavigation().stop();
-        entity.setNoGravity(true);
+        boolean walkingRequested = destination != null;
+        entity.setNoGravity(walkingRequested);
         entity.setDeltaMovement(Vec3.ZERO);
         entity.resetFallDistance();
 
