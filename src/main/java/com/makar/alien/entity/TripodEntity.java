@@ -27,7 +27,7 @@ public final class TripodEntity extends Monster {
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
                 .add(Attributes.MAX_HEALTH, 220.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.22D)
+                .add(Attributes.MOVEMENT_SPEED, 0.17D)
                 .add(Attributes.ATTACK_DAMAGE, 24.0D)
                 .add(Attributes.ARMOR, 16.0D)
                 .add(Attributes.FOLLOW_RANGE, 88.0D)
@@ -37,8 +37,8 @@ public final class TripodEntity extends Monster {
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 0.72D, true));
-        this.goalSelector.addGoal(7, new RandomStrollGoal(this, 0.48D));
+        this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 0.62D, true));
+        this.goalSelector.addGoal(7, new RandomStrollGoal(this, 0.34D));
         this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 54.0F));
         this.goalSelector.addGoal(9, new RandomLookAroundGoal(this));
         this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
