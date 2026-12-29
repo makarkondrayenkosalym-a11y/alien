@@ -40,7 +40,7 @@
 - Each leg now has a hip, primary knee, secondary knee/hock and ankle pivot; the added hock has its own bearing collar and moves as a true child joint.
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
-- Swing feet rise through a 3.25-block eased recovery arc, giving the machine a high, deliberate heavy step rather than a short insect-like shuffle.
+- Swing feet rise through a 1.90-block eased recovery arc, giving the machine a deliberate heavy step without an exaggerated hop.
 - The three-leg travelling wave remains synchronized with the server gait phase; unsupported landing points are never invented.
 
 ## Independent sensor tracking and heavy turning
@@ -49,7 +49,7 @@
 - Chassis yaw is limited to 1.45 degrees per tick so a colossal walker turns deliberately rather than snapping like a small mob.
 
 ## Pursuit and collision bounds
-- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination more frequently and closes to a 7.5-block stand-off; the 9.5-block forward foot reach lets the leading sole strike into that approach space.
+- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination more frequently and closes to a 7.5-block stand-off; the 6.5-block forward step reach lets the leading sole strike into that approach space.
 - If the 3D surface graph temporarily cannot connect the current position to the destination, the walker attempts a slow ground-following step. Every fallback step requires a sampled collision surface, a small height change and a clear central chassis; it will not cross gaps, solid walls or unloaded chunks.
 - Entity dimensions are 12 × 36 blocks, covering the full visible body and the three-leg footprint for F3+B, picking and projectile/entity hit tests. The renderer shadow radius is increased to match the larger silhouette.
 
