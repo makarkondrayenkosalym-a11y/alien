@@ -39,6 +39,7 @@ public final class TripodSurfaceWalker {
     private static final int SURFACE_SCAN_DOWN = 6;
 
     private final TripodEntity entity;
+    private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
     private final Vec3[] footAnchors = new Vec3[6];
     private final Vec3[] swingStarts = new Vec3[6];
     private final Vec3[] swingTargets = new Vec3[6];
@@ -103,7 +104,7 @@ public final class TripodSurfaceWalker {
         if (routeCooldown > 0) {
             routeCooldown--;
         }
-        if (route.isEmpty() || routeCooldown <= 0) {
+        if (routeCooldown <= 0) {
             rebuildRoute();
             routeCooldown = 45;
         }
@@ -380,34 +381,44 @@ public final class TripodSurfaceWalker {
 
     private List<SurfaceNode> surfacesAt(int x, int z, double referenceY) {
         Level level = entity.level();
-        List<SurfaceNode> result = new ArrayList<>();
-        int firstY = Math.max(level.getMinBuildHeight(), Mth.floor(referenceY) - SURFACE_SCAN_DOWN);
-        int lastY = Math.min(level.getMaxBuildHeight() - 1, Mth.floor(referenceY) + SURFACE_SCAN_UP);
+        int yBucket = Mth.floor((float) referenceY / 4.0F);
+        SurfaceColumn column = new SurfaceColumn(x, z, yBucket);
+        List<SurfaceNode> sampled = routeSurfaceCache.get(column);
+        if (sampled == null) {
+            sampled = new ArrayList<>();
+            int firstY = Math.max(level.getMinBuildHeight(), yBucket * 4 - 9);
+            int lastY = Math.min(level.getMaxBuildHeight() - 1, yBucket * 4 + 13);
 
-        for (int by = firstY; by <= lastY; by++) {
-            BlockPos pos = new BlockPos(x, by, z);
-            if (!level.hasChunkAt(pos)) {
-                continue;
+            for (int by = firstY; by <= lastY; by++) {
+                BlockPos pos = new BlockPos(x, by, z);
+                if (!level.hasChunkAt(pos)) {
+                    continue;
+                }
+                BlockState state = level.getBlockState(pos);
+                VoxelShape shape = state.getCollisionShape(level, pos);
+                if (shape.isEmpty()) {
+                    continue;
+                }
+                AABB bounds = shape.bounds();
+                if (bounds.maxY <= 0.02D
+                        || bounds.minX > 0.5D || bounds.maxX < 0.5D
+                        || bounds.minZ > 0.5D || bounds.maxZ < 0.5D) {
+                    continue;
+                }
+                double surfaceY = by + bounds.maxY;
+                if (!bodyClearAt(x + 0.5D, surfaceY, z + 0.5D)) {
+                    continue;
+                }
+                sampled.add(new SurfaceNode(x, (int) Math.round(surfaceY * 16.0D), z));
             }
-            BlockState state = level.getBlockState(pos);
-            VoxelShape shape = state.getCollisionShape(level, pos);
-            if (shape.isEmpty()) {
-                continue;
+            routeSurfaceCache.put(column, sampled);
+        }
+
+        List<SurfaceNode> result = new ArrayList<>();
+        for (SurfaceNode node : sampled) {
+            if (Math.abs(node.y() - referenceY) <= 8.5D) {
+                result.add(node);
             }
-            AABB bounds = shape.bounds();
-            if (bounds.maxY <= 0.02D
-                    || bounds.minX > 0.5D || bounds.maxX < 0.5D
-                    || bounds.minZ > 0.5D || bounds.maxZ < 0.5D) {
-                continue;
-            }
-            double surfaceY = by + bounds.maxY;
-            if (Math.abs(surfaceY - referenceY) > 8.5D) {
-                continue;
-            }
-            if (!bodyClearAt(x + 0.5D, surfaceY, z + 0.5D)) {
-                continue;
-            }
-            result.add(new SurfaceNode(x, (int) Math.round(surfaceY * 16.0D), z));
         }
         return result;
     }
@@ -450,6 +461,7 @@ public final class TripodSurfaceWalker {
     }
 
     private void rebuildRoute() {
+        routeSurfaceCache.clear();
         if (destination == null) {
             route = Collections.emptyList();
             return;
@@ -585,6 +597,35 @@ public final class TripodSurfaceWalker {
         double dx = first.x - second.x;
         double dz = first.z - second.z;
         return dx * dx + dz * dz;
+    }
+
+
+    private static final class SurfaceColumn {
+        private final int x;
+        private final int z;
+        private final int yBucket;
+
+        private SurfaceColumn(int x, int z, int yBucket) {
+            this.x = x;
+            this.z = z;
+            this.yBucket = yBucket;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof SurfaceColumn)) return false;
+            SurfaceColumn column = (SurfaceColumn) other;
+            return x == column.x && z == column.z && yBucket == column.yBucket;
+        }
+
+        @Override
+        public int hashCode() {
+            int result = Integer.hashCode(x);
+            result = 31 * result + Integer.hashCode(z);
+            result = 31 * result + Integer.hashCode(yBucket);
+            return result;
+        }
     }
 
     private static final class SurfaceNode {
