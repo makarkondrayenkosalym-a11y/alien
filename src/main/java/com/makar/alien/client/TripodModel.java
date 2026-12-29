@@ -577,6 +577,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private final float[] targetHeightDelta = new float[6];
         private final float[] targetOffsetX = new float[6];
         private final float[] targetOffsetZ = new float[6];
+        private final float[] surfaceSlopeX = new float[6];
+        private final float[] surfaceSlopeZ = new float[6];
+        private final float[] targetSlopeX = new float[6];
+        private final float[] targetSlopeZ = new float[6];
         private final Vec3[] footAnchors = new Vec3[6];
         private final Vec3[] swingStarts = new Vec3[6];
         private final Vec3[] swingTargets = new Vec3[6];
@@ -597,11 +601,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private final float heightDelta;
         private final float localOffsetX;
         private final float localOffsetZ;
+        private final float slopeX;
+        private final float slopeZ;
 
-        private SurfaceContact(float heightDelta, float localOffsetX, float localOffsetZ) {
+        private SurfaceContact(float heightDelta, float localOffsetX, float localOffsetZ,
+                               float slopeX, float slopeZ) {
             this.heightDelta = heightDelta;
             this.localOffsetX = localOffsetX;
             this.localOffsetZ = localOffsetZ;
+            this.slopeX = slopeX;
+            this.slopeZ = slopeZ;
         }
     }
 
@@ -614,11 +623,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 cache.targetHeightDelta[i] = contact.heightDelta;
                 cache.targetOffsetX[i] = contact.localOffsetX;
                 cache.targetOffsetZ[i] = contact.localOffsetZ;
+                cache.targetSlopeX[i] = contact.slopeX;
+                cache.targetSlopeZ[i] = contact.slopeZ;
 
                 if (!cache.initialized) {
                     cache.heightDelta[i] = contact.heightDelta;
                     cache.localOffsetX[i] = contact.localOffsetX;
                     cache.localOffsetZ[i] = contact.localOffsetZ;
+                    cache.surfaceSlopeX[i] = contact.slopeX;
+                    cache.surfaceSlopeZ[i] = contact.slopeZ;
                 }
             }
             cache.initialized = true;
@@ -641,6 +654,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     cache.localOffsetX[i], cache.targetOffsetX[i]);
             cache.localOffsetZ[i] = Mth.lerp(0.24F,
                     cache.localOffsetZ[i], cache.targetOffsetZ[i]);
+            cache.surfaceSlopeX[i] = Mth.lerp(0.24F,
+                    cache.surfaceSlopeX[i], cache.targetSlopeX[i]);
+            cache.surfaceSlopeZ[i] = Mth.lerp(0.24F,
+                    cache.surfaceSlopeZ[i], cache.targetSlopeZ[i]);
         }
         return cache;
     }
@@ -739,11 +756,54 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         double deltaX = chosenX - footX;
         double deltaZ = chosenZ - footZ;
 
+        // Read a small four-point height stencil around the selected contact. The resulting
+        // normal lets the ankle align the foot pad with stairs, slabs and uneven block tops.
+        double leftHeight = sampleSurfaceHeight(entity, chosenX - 0.35D, chosenZ, chosenY);
+        double rightHeight = sampleSurfaceHeight(entity, chosenX + 0.35D, chosenZ, chosenY);
+        double backHeight = sampleSurfaceHeight(entity, chosenX, chosenZ - 0.35D, chosenY);
+        double frontHeight = sampleSurfaceHeight(entity, chosenX, chosenZ + 0.35D, chosenY);
+        float slopeX = (float) Mth.clamp((rightHeight - leftHeight) / 0.70D, -1.5D, 1.5D);
+        float slopeZ = (float) Mth.clamp((frontHeight - backHeight) / 0.70D, -1.5D, 1.5D);
+
         // Convert the selected world-space contact back into the model's yaw-relative axes.
         float localX = (float) Mth.clamp(cos * deltaX - sin * deltaZ, -0.65D, 0.65D);
         float localZ = (float) Mth.clamp(sin * deltaX + cos * deltaZ, -0.65D, 0.65D);
-        return new SurfaceContact((float) Mth.clamp(chosenY - entityY, -2.5D, 7.5D),
-                localX, localZ);
+        return new SurfaceContact((float) Mth.clamp(chosenY - entityY, -2.5F, 7.5F),
+                localX, localZ, slopeX, slopeZ);
+    }
+
+    private static double sampleSurfaceHeight(TripodEntity entity, double x, double z, double referenceY) {
+        int blockX = Mth.floor(x);
+        int blockZ = Mth.floor(z);
+        int baseY = Mth.floor(referenceY);
+        double localX = x - blockX;
+        double localZ = z - blockZ;
+        double bestHeight = referenceY;
+        double bestDifference = Double.MAX_VALUE;
+
+        for (int by = baseY - 2; by <= baseY + 2; by++) {
+            BlockPos pos = new BlockPos(blockX, by, blockZ);
+            if (!entity.level().hasChunkAt(pos)) {
+                continue;
+            }
+            BlockState state = entity.level().getBlockState(pos);
+            VoxelShape shape = state.getCollisionShape(entity.level(), pos);
+            if (shape.isEmpty()) {
+                continue;
+            }
+            AABB bounds = shape.bounds();
+            if (localX < bounds.minX - 0.001D || localX > bounds.maxX + 0.001D
+                    || localZ < bounds.minZ - 0.001D || localZ > bounds.maxZ + 0.001D) {
+                continue;
+            }
+            double top = by + bounds.maxY;
+            double difference = Math.abs(top - referenceY);
+            if (difference < bestDifference && difference <= 1.25D) {
+                bestDifference = difference;
+                bestHeight = top;
+            }
+        }
+        return bestHeight;
     }
 
     private void updatePlantedFoot(TripodEntity entity, SurfaceCache cache, int index,
@@ -802,8 +862,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     + contactCos * targetContact.localOffsetZ;
             double landedY = entityY + targetContact.heightDelta;
             cache.swingTargets[index] = new Vec3(landedX, landedY, landedZ);
+            cache.targetSlopeX[index] = targetContact.slopeX;
+            cache.targetSlopeZ[index] = targetContact.slopeZ;
         } else if (!isSwing && cache.swinging[index]) {
             cache.footAnchors[index] = cache.swingTargets[index];
+            cache.surfaceSlopeX[index] = cache.targetSlopeX[index];
+            cache.surfaceSlopeZ[index] = cache.targetSlopeZ[index];
             cache.swinging[index] = false;
         }
 
@@ -817,7 +881,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * 0.90D, blended.z);
         }
 
-        solveAnchoredLeg(entity, index, worldFoot);
+        solveAnchoredLeg(entity, index, worldFoot,
+                cache.surfaceSlopeX[index], cache.surfaceSlopeZ[index]);
 
         cache.lastEntityX = entityX;
         cache.lastEntityY = entityY;
@@ -826,7 +891,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         cache.poseInitialized = true;
     }
 
-    private void solveAnchoredLeg(TripodEntity entity, int index, Vec3 worldFoot) {
+    private void solveAnchoredLeg(TripodEntity entity, int index, Vec3 worldFoot,
+                                  float worldSlopeX, float worldSlopeZ) {
         // Convert the locked world-space sole point into the model's assembly coordinates.
         float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(renderYaw);
@@ -865,10 +931,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         }
 
         // The final 30% of the authored beam runs from the ankle pivot to the sole.
-        // Keep that segment's length and neutral foot orientation instead of stretching the ankle.
+        // Its direction follows the sampled ground normal so the pad sits flush on the surface.
         float lowerLength = secondLength * (0.30F / 0.34F);
-        Vector3f lowerLink = new Vector3f(secondLink).normalize().mul(lowerLength);
-        baseFull.transform(lowerLink);
+        float localSlopeX = cos * worldSlopeX - sin * worldSlopeZ;
+        float localSlopeZ = sin * worldSlopeX + cos * worldSlopeZ;
+        Vector3f lowerLink = new Vector3f(localSlopeX, 1.0F, localSlopeZ)
+                .normalize().mul(lowerLength);
+        Quaternionf assemblyRotation = new Quaternionf().rotationZYX(
+                assembly.zRot, assembly.yRot, assembly.xRot);
+        assemblyRotation.invert().transform(lowerLink);
         Vector3f ankleTargetAssembly = new Vector3f(targetFromHip).sub(lowerLink);
 
         Quaternionf inverseBaseHip = new Quaternionf(baseHip).invert();
@@ -915,10 +986,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 new Vector3f(secondLink).normalize(), new Vector3f(secondAfterBaseKnee).normalize());
         Quaternionf solvedKnee = new Quaternionf(baseKnee).mul(kneeDelta);
 
-        // Counter-rotate the ankle so the foot plate stays level while the two load-bearing
-        // struts bend. The lower segment retains its authored length and does not detach.
+        // Rotate the ankle so the last segment follows the measured ground normal. This keeps
+        // the pad planted flush while preserving the original lower-beam length.
         Quaternionf solvedParent = new Quaternionf(solvedHip).mul(solvedKnee);
-        Quaternionf solvedFoot = new Quaternionf(solvedParent).invert().mul(baseFull);
+        Vector3f desiredLowerInFoot = new Quaternionf(solvedParent).invert()
+                .transform(new Vector3f(lowerLink));
+        Quaternionf footDelta = new Quaternionf().rotationTo(
+                new Vector3f(secondLink).normalize(), desiredLowerInFoot.normalize());
+        Quaternionf solvedFoot = new Quaternionf(baseFoot).mul(footDelta);
 
         applyPartRotation(legs[index], solvedHip);
         applyPartRotation(knees[index], solvedKnee);
