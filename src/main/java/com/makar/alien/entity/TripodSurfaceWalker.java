@@ -33,6 +33,8 @@ public final class TripodSurfaceWalker {
     private static final float STANCE_FRACTION = 0.58F;
     private static final float STRIDE_LENGTH = 4.8F;
     public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
+    private static final float MIN_GAIT_MULTIPLIER = 0.78F;
+    private static final float MAX_GAIT_MULTIPLIER = 1.58F;
     private static final double MAX_STEP_UP = 7.0D;
     private static final double MAX_STEP_DOWN = 6.0D;
     private static final int MAX_SEARCH_NODES = 1800;
@@ -52,6 +54,7 @@ public final class TripodSurfaceWalker {
     private int routeIndex;
     private int routeCooldown;
     private float gaitPhase;
+    private float gaitRate = GAIT_RATE;
     private int stuckTicks;
 
     public TripodSurfaceWalker(TripodEntity entity) {
@@ -141,17 +144,20 @@ public final class TripodSurfaceWalker {
         if (heading.lengthSqr() < 0.01D) {
             heading = new Vec3(destination.x - body.x, 0.0D, destination.z - body.z);
         }
+        float yawDelta = 0.0F;
         if (heading.lengthSqr() > 0.0001D) {
             heading = heading.normalize();
             float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
-            float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
-            // A 36-block machine should turn with deliberate inertia, not snap like a small mob.
+            yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
+            // A 36-block machine turns with deliberate inertia; hard turns temporarily slow the gait.
             entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -1.45F, 1.45F));
         }
 
-        gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
+        double remainingDistance = Math.sqrt(horizontalDistanceSqr(body, destination));
+        updateGaitRate(remainingDistance, yawDelta);
+        gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
         updateFootCycle(waypoint.y);
-        entity.setWalkerMotion(gaitPhase, true);
+        entity.setWalkerMotion(gaitPhase, true, gaitRate);
         Vec3 supportedBody = calculateBodyFromSupport();
         if (supportedBody == null) {
             stuckTicks++;
@@ -169,8 +175,9 @@ public final class TripodSurfaceWalker {
 
         // A planted stance triangle advances the body continuously. Vertical movement is
         // deliberately slower, so climbing happens as a sequence of deliberate foot placements.
-        double moveX = Mth.clamp(dx * 0.34D, -0.13D, 0.13D);
-        double moveZ = Mth.clamp(dz * 0.34D, -0.13D, 0.13D);
+        double horizontalStepLimit = 0.13D * getGaitSpeedMultiplier();
+        double moveX = Mth.clamp(dx * 0.34D, -horizontalStepLimit, horizontalStepLimit);
+        double moveZ = Mth.clamp(dz * 0.34D, -horizontalStepLimit, horizontalStepLimit);
         double moveY = Mth.clamp(dy * 0.22D, -0.075D, 0.095D);
         Vec3 next = current.add(moveX, moveY, moveZ);
 
@@ -205,11 +212,12 @@ public final class TripodSurfaceWalker {
         Vec3 heading = toTarget.normalize();
         float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
         float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
+        updateGaitRate(Math.sqrt(distanceSqr), yawDelta);
         entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -1.15F, 1.15F));
 
         // This path is used when the surface graph has no route. It may still walk
         // across ordinary supported ground, but it must not slide the entity directly.
-        double probeDistance = Math.min(0.13D, Math.sqrt(distanceSqr));
+        double probeDistance = Math.min(0.13D * getGaitSpeedMultiplier(), Math.sqrt(distanceSqr));
         double probeX = current.x + heading.x * probeDistance;
         double probeZ = current.z + heading.z * probeDistance;
         SurfaceNode support = nearestSurface(Mth.floor(probeX), Mth.floor(probeZ), current.y);
@@ -228,7 +236,7 @@ public final class TripodSurfaceWalker {
 
         // Advance the same authoritative alternating tripod phase used by the normal route.
         // World-space planted feet, not the player vector, determine the chassis displacement.
-        gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
+        gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
         updateFootCycle(support.y());
         Vec3 supportedBody = calculateBodyFromSupport();
         if (supportedBody == null) {
@@ -240,8 +248,9 @@ public final class TripodSurfaceWalker {
         double dx = supportedBody.x - current.x;
         double dy = supportedBody.y - current.y;
         double dz = supportedBody.z - current.z;
-        double moveX = Mth.clamp(dx * 0.34D, -0.105D, 0.105D);
-        double moveZ = Mth.clamp(dz * 0.34D, -0.105D, 0.105D);
+        double horizontalStepLimit = 0.105D * getGaitSpeedMultiplier();
+        double moveX = Mth.clamp(dx * 0.34D, -horizontalStepLimit, horizontalStepLimit);
+        double moveZ = Mth.clamp(dz * 0.34D, -horizontalStepLimit, horizontalStepLimit);
         double moveY = Mth.clamp(dy * 0.22D, -0.055D, 0.075D);
         Vec3 next = current.add(moveX, moveY, moveZ);
 
@@ -256,11 +265,31 @@ public final class TripodSurfaceWalker {
         entity.setDeltaMovement(Vec3.ZERO);
         entity.setPos(next.x, next.y, next.z);
         entity.resetFallDistance();
-        entity.setWalkerMotion(gaitPhase, true);
+        entity.setWalkerMotion(gaitPhase, true, gaitRate);
         stuckTicks = 0;
         return true;
     }
 
+    /**
+     * Distance-based heavy pursuit cadence. Far targets make the machine commit to a faster,
+     * longer-running march; close approaches and sharp turns slow it down to preserve control.
+     */
+    private void updateGaitRate(double distance, float yawDelta) {
+        float urgency = Mth.clamp((float) ((distance - 14.0D) / 86.0D), 0.0F, 1.0F);
+        float distanceMultiplier = Mth.lerp(urgency, 0.88F, MAX_GAIT_MULTIPLIER);
+        float turnLoad = Mth.clamp(Math.abs(yawDelta) / 135.0F, 0.0F, 1.0F);
+        float turnMultiplier = 1.0F - turnLoad * 0.30F;
+        float targetMultiplier = Mth.clamp(distanceMultiplier * turnMultiplier,
+                MIN_GAIT_MULTIPLIER, MAX_GAIT_MULTIPLIER);
+        float targetRate = GAIT_RATE * targetMultiplier;
+
+        // This acceleration ramp prevents a sudden jump in foot phase when pursuit speed changes.
+        gaitRate = Mth.lerp(0.055F, gaitRate, targetRate);
+    }
+
+    private float getGaitSpeedMultiplier() {
+        return Mth.clamp(gaitRate / GAIT_RATE, MIN_GAIT_MULTIPLIER, MAX_GAIT_MULTIPLIER);
+    }
     private void initializeFeet() {
         double baseX = entity.getX();
         double baseZ = entity.getZ();
@@ -345,7 +374,7 @@ public final class TripodSurfaceWalker {
                 Vec3 start = swingStarts[i];
                 Vec3 end = swingTargets[i];
                 Vec3 interpolated = start.lerp(end, eased);
-                double lift = Math.sin(t * Math.PI) * 1.75D;
+                double lift = Math.sin(t * Math.PI) * 1.75D * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.20D);
                 footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
             }
             swinging[i] = nowSwinging[i];
