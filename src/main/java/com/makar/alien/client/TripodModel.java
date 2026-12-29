@@ -1212,8 +1212,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float supportXX = 0.0F;
         float supportZZ = 0.0F;
 
-        // Measure the support triangle before moving the body. The feet that are planted
-        // determine a subtle center-of-mass lean rather than an arbitrary sinusoidal roll.
+        // Measure the five-foot support polygon before moving the body. The planted feet
+        // determine the center-of-mass shift rather than an arbitrary sinusoidal roll.
         for (int i = 0; i < legs.length; i++) {
             float step = (cycle + LEG_PHASE[i]) % Mth.TWO_PI;
             if (step < 0.0F) {
