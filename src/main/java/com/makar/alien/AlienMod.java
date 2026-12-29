@@ -30,7 +30,7 @@ public final class AlienMod {
 
     public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
             () -> EntityType.Builder.<TripodEntity>of(TripodEntity::new, MobCategory.MONSTER)
-                    .sized(6.4F, 10.3F)
+                    .sized(8.4F, 10.6F)
                     .clientTrackingRange(16)
                     .updateInterval(2)
                     .build("tripod"));
