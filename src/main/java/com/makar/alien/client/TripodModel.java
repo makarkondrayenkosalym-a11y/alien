@@ -705,8 +705,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         int baseY = Mth.floor(entityY);
         int baseZ = Mth.floor(footZ);
 
-        // Query actual collision tops in a compact 3×3×11 volume. This works on uneven ground,
-        // logs and leaf blocks; Heightmap alone misses raised branches and narrow tree surfaces.
+        // Inspect every real collision box, not the union AABB. Stairs and partial blocks
+        // therefore cannot offer imaginary support in empty corners of their bounding box.
         for (int dy = -2; dy <= 8; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
@@ -720,43 +720,46 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                         continue;
                     }
 
-                    AABB bounds = shape.bounds();
-                    double surfaceY = pos.getY() + bounds.maxY;
-                    double deltaY = surfaceY - entityY;
-                    if (deltaY < -2.5D || deltaY > 7.5D || bounds.maxY <= 0.02D) {
-                        continue;
-                    }
-
-                    double surfaceX = pos.getX() + Math.max(bounds.minX,
-                            Math.min(bounds.maxX, footX - pos.getX()));
-                    double surfaceZ = pos.getZ() + Math.max(bounds.minZ,
-                            Math.min(bounds.maxZ, footZ - pos.getZ()));
-                    double dxWorld = surfaceX - footX;
-                    double dzWorld = surfaceZ - footZ;
-                    double horizontalSqr = dxWorld * dxWorld + dzWorld * dzWorld;
-                    if (horizontalSqr > 0.72D * 0.72D) {
-                        continue;
-                    }
-
-                    boolean treeSurface = state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES);
-                    if (treeSurface && deltaY > 0.35D) {
-                        // Prefer the nearest reachable branch, not the highest leaf surface in
-                        // range. This avoids sudden full-extension snaps through canopy layers.
-                        double score = horizontalSqr * 2.4D + deltaY * 0.16D
-                                + Math.max(0.0D, deltaY - 3.0D) * 0.12D;
-                        if (score < bestTreeScore) {
-                            bestTreeScore = score;
-                            bestTreeY = surfaceY;
-                            bestTreeX = surfaceX;
-                            bestTreeZ = surfaceZ;
+                    for (AABB bounds : shape.toAabbs()) {
+                        if (bounds.maxY <= 0.02D) {
+                            continue;
                         }
-                    } else {
-                        double score = horizontalSqr * 2.0D + Math.abs(deltaY) * 0.42D;
-                        if (score < bestGroundScore) {
-                            bestGroundScore = score;
-                            bestGroundY = surfaceY;
-                            bestGroundX = surfaceX;
-                            bestGroundZ = surfaceZ;
+                        double surfaceY = pos.getY() + bounds.maxY;
+                        double deltaY = surfaceY - entityY;
+                        if (deltaY < -2.5D || deltaY > 7.5D) {
+                            continue;
+                        }
+
+                        double surfaceX = pos.getX() + Math.max(bounds.minX,
+                                Math.min(bounds.maxX, footX - pos.getX()));
+                        double surfaceZ = pos.getZ() + Math.max(bounds.minZ,
+                                Math.min(bounds.maxZ, footZ - pos.getZ()));
+                        double dxWorld = surfaceX - footX;
+                        double dzWorld = surfaceZ - footZ;
+                        double horizontalSqr = dxWorld * dxWorld + dzWorld * dzWorld;
+                        if (horizontalSqr > 0.72D * 0.72D) {
+                            continue;
+                        }
+
+                        boolean treeSurface = state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES);
+                        if (treeSurface && deltaY > 0.35D) {
+                            // Prefer the nearest reachable branch, not the highest leaf surface.
+                            double score = horizontalSqr * 2.4D + deltaY * 0.16D
+                                    + Math.max(0.0D, deltaY - 3.0D) * 0.12D;
+                            if (score < bestTreeScore) {
+                                bestTreeScore = score;
+                                bestTreeY = surfaceY;
+                                bestTreeX = surfaceX;
+                                bestTreeZ = surfaceZ;
+                            }
+                        } else {
+                            double score = horizontalSqr * 2.0D + Math.abs(deltaY) * 0.42D;
+                            if (score < bestGroundScore) {
+                                bestGroundScore = score;
+                                bestGroundY = surfaceY;
+                                bestGroundX = surfaceX;
+                                bestGroundZ = surfaceZ;
+                            }
                         }
                     }
                 }
@@ -770,8 +773,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         double deltaX = chosenX - footX;
         double deltaZ = chosenZ - footZ;
 
-        // Read a small four-point height stencil around the selected contact. The resulting
-        // normal lets the ankle align the foot pad with stairs, slabs and uneven block tops.
+        // Read a small four-point height stencil around the selected contact.
         double leftHeight = sampleSurfaceHeight(entity, chosenX - 0.35D, chosenZ, chosenY);
         double rightHeight = sampleSurfaceHeight(entity, chosenX + 0.35D, chosenZ, chosenY);
         double backHeight = sampleSurfaceHeight(entity, chosenX, chosenZ - 0.35D, chosenY);
@@ -779,7 +781,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float slopeX = (float) Mth.clamp((rightHeight - leftHeight) / 0.70D, -1.5D, 1.5D);
         float slopeZ = (float) Mth.clamp((frontHeight - backHeight) / 0.70D, -1.5D, 1.5D);
 
-        // Convert the selected world-space contact back into the model's yaw-relative axes.
         float localX = (float) Mth.clamp(cos * deltaX - sin * deltaZ, -0.65D, 0.65D);
         float localZ = (float) Mth.clamp(sin * deltaX + cos * deltaZ, -0.65D, 0.65D);
         return new SurfaceContact((float) Mth.clamp(chosenY - entityY, -2.5F, 7.5F),
@@ -805,16 +806,17 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             if (shape.isEmpty()) {
                 continue;
             }
-            AABB bounds = shape.bounds();
-            if (localX < bounds.minX - 0.001D || localX > bounds.maxX + 0.001D
-                    || localZ < bounds.minZ - 0.001D || localZ > bounds.maxZ + 0.001D) {
-                continue;
-            }
-            double top = by + bounds.maxY;
-            double difference = Math.abs(top - referenceY);
-            if (difference < bestDifference && difference <= 1.25D) {
-                bestDifference = difference;
-                bestHeight = top;
+            for (AABB bounds : shape.toAabbs()) {
+                if (localX < bounds.minX - 0.001D || localX > bounds.maxX + 0.001D
+                        || localZ < bounds.minZ - 0.001D || localZ > bounds.maxZ + 0.001D) {
+                    continue;
+                }
+                double top = by + bounds.maxY;
+                double difference = Math.abs(top - referenceY);
+                if (difference < bestDifference && difference <= 1.25D) {
+                    bestDifference = difference;
+                    bestHeight = top;
+                }
             }
         }
         return bestHeight;
