@@ -39,15 +39,15 @@ public final class TripodSurfaceWalker {
     // The 22% swing windows are separated by 120-degree phase offsets.
     public static final float STANCE_FRACTION = 0.78F;
     // One complete foot sweep spans 19 blocks; the foot reaches 9.5 blocks ahead before planting.
-    public static final float STRIDE_LENGTH = 19.0F;
-    public static final float STEP_LIFT = 3.25F;
+    public static final float STRIDE_LENGTH = 13.0F;
+    public static final float STEP_LIFT = 1.90F;
 
     public static boolean isLegActive(int index) {
         return index >= 0 && index < LEG_COUNT;
     }
     public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
-    private static final float MIN_GAIT_MULTIPLIER = 0.78F;
-    private static final float MAX_GAIT_MULTIPLIER = 1.58F;
+    private static final float MIN_GAIT_MULTIPLIER = 0.82F;
+    private static final float MAX_GAIT_MULTIPLIER = 1.28F;
     private static final double MAX_STEP_UP = 7.0D;
     private static final double MAX_STEP_DOWN = 6.0D;
     private static final int MAX_SEARCH_NODES = 1800;
@@ -70,6 +70,7 @@ public final class TripodSurfaceWalker {
     private float gaitPhase;
     private float gaitRate = GAIT_RATE;
     private int stuckTicks;
+    private boolean stopping;
 
     public TripodSurfaceWalker(TripodEntity entity) {
         this.entity = entity;
@@ -80,6 +81,7 @@ public final class TripodSurfaceWalker {
             clearDestination();
             return;
         }
+        stopping = false;
         if (destination == null || destination.distanceToSqr(target) > 9.0D) {
             destination = target;
             route = Collections.emptyList();
@@ -95,10 +97,7 @@ public final class TripodSurfaceWalker {
         route = Collections.emptyList();
         routeIndex = 0;
         routeCooldown = 0;
-        entity.setWalkerMotion(gaitPhase, false);
-        for (int i = 0; i < LEG_COUNT; i++) {
-            swingTargetValid[i] = false;
-        }
+        stopping = true;
     }
 
     public boolean isMoving() {
@@ -117,8 +116,12 @@ public final class TripodSurfaceWalker {
         }
 
         if (destination == null) {
+            if (stopping) {
+                tickStopping();
+                return;
+            }
             entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false);
+            entity.setWalkerMotion(gaitPhase, false, gaitRate);
             return;
         }
 
@@ -191,7 +194,7 @@ public final class TripodSurfaceWalker {
         // The feet provide forward propulsion; lateral support-centroid noise is damped so
         // the chassis cannot appear to skate sideways while the legs reach and pull it ahead.
         Vec3 horizontalStep = calculateForwardStep(
-                current, supportedBody, 0.13D * getGaitSpeedMultiplier());
+                current, supportedBody, getStrideSpeedPerTick() * 0.92D);
         double moveY = Mth.clamp(dy * 0.22D, -0.075D, 0.095D);
         Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
 
@@ -213,6 +216,60 @@ public final class TripodSurfaceWalker {
         }
     }
 
+    /**
+     * Finish an already lifted step before freezing the gait. The body keeps following the
+     * two planted supports while the final foot returns to the ground, avoiding mid-air snaps.
+     */
+    private void tickStopping() {
+        if (!hasSwingingLeg()) {
+            stopping = false;
+            entity.setNoGravity(false);
+            entity.setWalkerMotion(gaitPhase, false, gaitRate);
+            return;
+        }
+
+        entity.setNoGravity(true);
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.resetFallDistance();
+        gaitRate = Mth.lerp(0.16F, gaitRate, GAIT_RATE * 0.58F);
+        gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
+        updateFootCycle(entity.getY());
+
+        Vec3 supportedBody = calculateBodyFromSupport();
+        if (supportedBody != null) {
+            Vec3 current = entity.position();
+            Vec3 horizontalStep = calculateForwardStep(current, supportedBody,
+                    getStrideSpeedPerTick() * 0.92D);
+            double moveY = Mth.clamp((supportedBody.y - current.y) * 0.22D, -0.055D, 0.075D);
+            Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
+            if (isBodyClearAt(next.x, next.y, next.z)) {
+                entity.setPos(next.x, next.y, next.z);
+                entity.resetFallDistance();
+            }
+        }
+
+        entity.setWalkerMotion(gaitPhase, true, gaitRate);
+        if (!hasSwingingLeg()) {
+            stopping = false;
+            entity.setNoGravity(false);
+            entity.setWalkerMotion(gaitPhase, false, gaitRate);
+        }
+    }
+
+    private boolean hasSwingingLeg() {
+        float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
+        for (int i = 0; i < LEG_COUNT; i++) {
+            float phase = (gaitPhase + PHASE[i]) % Mth.TWO_PI;
+            if (phase < 0.0F) {
+                phase += Mth.TWO_PI;
+            }
+            if (phase >= stanceEnd) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean tryDirectGroundFallback() {
         Vec3 current = entity.position();
         Vec3 toTarget = new Vec3(destination.x - current.x, 0.0D, destination.z - current.z);
@@ -231,7 +288,7 @@ public final class TripodSurfaceWalker {
 
         // This path is used when the surface graph has no route. It may still walk
         // across ordinary supported ground, but it must not slide the entity directly.
-        double probeDistance = Math.min(0.15D * getGaitSpeedMultiplier(), Math.sqrt(distanceSqr));
+        double probeDistance = Math.min(getStrideSpeedPerTick() * 0.88D, Math.sqrt(distanceSqr));
         double probeX = current.x + heading.x * probeDistance;
         double probeZ = current.z + heading.z * probeDistance;
         SurfaceNode support = nearestSurface(Mth.floor(probeX), Mth.floor(probeZ), current.y);
@@ -261,7 +318,7 @@ public final class TripodSurfaceWalker {
 
         double dy = supportedBody.y - current.y;
         Vec3 horizontalStep = calculateForwardStep(
-                current, supportedBody, 0.135D * getGaitSpeedMultiplier());
+                current, supportedBody, getStrideSpeedPerTick() * 0.92D);
         double moveY = Mth.clamp(dy * 0.22D, -0.055D, 0.075D);
         Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
 
@@ -300,6 +357,11 @@ public final class TripodSurfaceWalker {
 
     private float getGaitSpeedMultiplier() {
         return Mth.clamp(gaitRate / GAIT_RATE, MIN_GAIT_MULTIPLIER, MAX_GAIT_MULTIPLIER);
+    }
+
+    /** Exact forward travel per tick for the active stride duration. */
+    private double getStrideSpeedPerTick() {
+        return STRIDE_LENGTH * gaitRate / (Mth.TWO_PI * STANCE_FRACTION);
     }
     private void initializeFeet() {
         double baseX = entity.getX();
@@ -411,11 +473,12 @@ public final class TripodSurfaceWalker {
 
             if (nowSwinging[i]) {
                 float t = phaseProgress[i];
-                float eased = t * t * (3.0F - 2.0F * t);
+                float eased = t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
                 Vec3 start = swingStarts[i];
                 Vec3 end = swingTargets[i];
                 Vec3 interpolated = start.lerp(end, eased);
-                double lift = Math.sin(t * Math.PI) * STEP_LIFT * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.20D);
+                double lift = Math.sin(eased * Math.PI) * STEP_LIFT
+                        * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.12D);
                 footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
             }
             swinging[i] = nowSwinging[i];
@@ -439,9 +502,11 @@ public final class TripodSurfaceWalker {
         double forwardDelta = dx * forwardX + dz * forwardZ;
         double lateralDelta = dx * rightX + dz * rightZ;
 
-        double forwardStep = Mth.clamp(forwardDelta * 0.44D, 0.0D, forwardLimit);
+        // Track the planted-sole sweep closely; the old 0.44 gain made the feet slide
+        // almost twice as fast as the chassis could follow them.
+        double forwardStep = Mth.clamp(forwardDelta * 0.82D, 0.0D, forwardLimit);
         double lateralLimit = Math.min(0.025D, forwardLimit * 0.16D);
-        double lateralStep = Mth.clamp(lateralDelta * 0.18D, -lateralLimit, lateralLimit);
+        double lateralStep = Mth.clamp(lateralDelta * 0.22D, -lateralLimit, lateralLimit);
         return new Vec3(
                 forwardX * forwardStep + rightX * lateralStep,
                 0.0D,

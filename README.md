@@ -1,6 +1,6 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 2.0.0
+**Version:** 2.1.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -32,6 +32,7 @@
 - Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
 - The contact patch clears only small vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines). It does not break the supporting block, logs, leaves, stone, buildings or block entities.
 - A planted foot now delivers real stomp damage (24 at the center, falling to 16 near the edge) and radial knockback to living entities within 4.25 blocks. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within striking distance, the next swinging leg predicts a short movement lead and aims its landing near the player's ground position; the point must still resolve to a loaded collision surface.
+- The 2.1.0 gait shortens the extreme stride, lowers the recovery arc, uses a quintic foot trajectory with zero velocity at lift-off/touchdown, and drives the chassis at a speed derived from the planted-foot sweep to reduce sole skating. The body impact pulse is aligned to the three actual landings, and a moving leg completes its current step before the walker stops.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
 ## Multi-joint cinematic leg rig
@@ -83,4 +84,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-2.0.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-2.1.0\`.

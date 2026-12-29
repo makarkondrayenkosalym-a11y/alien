@@ -640,6 +640,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private float lastEntityYaw;
         private boolean poseInitialized;
         private boolean gaitInitialized;
+        private float walkBlend;
         private float renderGaitPhase;
         private float lastGaitAge;
         private boolean initialized;
@@ -970,8 +971,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             Vec3 target = cache.swingTargets[index];
             Vec3 blended = start.lerp(target, eased);
             float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.78F, 1.58F);
-            double lift = TripodSurfaceWalker.STEP_LIFT * (1.0D + (pace - 1.0D) * 0.20D);
-            worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * lift, blended.z);
+            double lift = TripodSurfaceWalker.STEP_LIFT * (1.0D + (pace - 1.0D) * 0.12D);
+            worldFoot = new Vec3(blended.x, blended.y + Mth.sin(eased * Mth.PI) * lift, blended.z);
         }
 
         solveAnchoredLeg(entity, index, worldFoot,
@@ -1210,16 +1211,18 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private static float smoothStep(float value) {
         float t = Mth.clamp(value, 0.0F, 1.0F);
-        return t * t * (3.0F - 2.0F * t);
+        return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
     }
 
     @Override
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
         SurfaceCache contacts = getSurfaceCache(entity);
-        float walk = entity.isWalkerMoving() ? 1.0F : 0.0F;
-        float gaitSpeed = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.78F, 1.58F);
-        float fastBlend = Mth.clamp((gaitSpeed - 0.90F) / 0.68F, 0.0F, 1.0F);
+        float targetWalk = entity.isWalkerMoving() ? 1.0F : 0.0F;
+        contacts.walkBlend = Mth.lerp(0.12F, contacts.walkBlend, targetWalk);
+        float walk = contacts.walkBlend;
+        float gaitSpeed = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.82F, 1.28F);
+        float fastBlend = Mth.clamp((gaitSpeed - 0.90F) / 0.38F, 0.0F, 1.0F);
         float cycle = getRenderGaitPhase(entity, contacts, ageInTicks);
         float idle = Mth.sin(ageInTicks * 0.035F);
         float slowSway = Mth.sin(ageInTicks * 0.018F);
@@ -1283,8 +1286,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 / Math.max(1.0F, terrainVarianceZ) : 0.0F;
         float liftBob = totalLift / 3.0F;
         float strideRock = Mth.sin(cycle - 0.62F);
-        // Three softened settling pulses per cycle make each landing feel weighty.
-        float footfallImpact = (float) Math.pow(Math.max(0.0F, Mth.cos(cycle * 3.0F)), 8.0D);
+        // One compression impulse per actual foot plant (three per full cycle), not a
+        // doubled-frequency cosine that made the chassis chatter between contacts.
+        float footfallImpact = 0.0F;
+        for (int i = 0; i < legs.length; i++) {
+            float step = (cycle + LEG_PHASE[i]) % Mth.TWO_PI;
+            if (step < 0.0F) step += Mth.TWO_PI;
+            if (step < 0.24F) {
+                footfallImpact = Math.max(footfallImpact, 1.0F - smoothStep(step / 0.24F));
+            }
+        }
 
         // Shift the complete chassis toward the loaded tripod and roll it over that support.
         // The planted-foot IK below compensates for this transform, keeping soles on the ground.
