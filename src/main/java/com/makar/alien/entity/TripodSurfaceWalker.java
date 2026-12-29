@@ -20,8 +20,8 @@ import java.util.PriorityQueue;
 /**
  * Surface graph navigation and planted-foot locomotion for the six-legged tripod.
  *
- * The body is advanced from the world-space anchors of the three supporting legs.
- * The other tripod lifts, reaches a real collision surface, and becomes the next support set.
+ * The body is advanced from the world-space anchors of the five supporting legs.
+ * One leg at a time lifts, reaches a real collision surface, and joins the support set.
  * Only loaded chunks are queried; this controller never force-loads terrain.
  */
 public final class TripodSurfaceWalker {
