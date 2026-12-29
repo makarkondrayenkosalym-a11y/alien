@@ -23,6 +23,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.8'
+      - name: Install tripod audio generator dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3-numpy python3-soundfile
       - name: Build Forge mod
         run: gradle --no-daemon build
       - name: Upload mod JAR

@@ -17,7 +17,8 @@
 - Collision box remains narrow so the player can approach between the legs.
 
 ## Mechanical sound design
-- Includes original synthesized long-range horn, heavy metallic steps, servo movement, metallic impact and shutdown sounds.
+- The build generates original long-range horn, heavy metallic steps, servo movement, metallic impact and shutdown sounds as Vorbis OGG resources. These are original mod sounds, not audio extracted from the film.
+- GitHub Actions installs ffmpeg and the Python audio-generation dependencies before packaging the mod.
 - These are original mod sounds, not audio extracted from the film.
 
 ## Visceral compatibility

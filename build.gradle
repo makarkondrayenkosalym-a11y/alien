@@ -34,6 +34,16 @@ def generatedAlienResources = layout.buildDirectory.dir('generated/alienResource
 sourceSets.main.resources.srcDir(originalModelResources)
 sourceSets.main.resources.srcDir(generatedAlienResources)
 
+tasks.register('generateTripodAudio', Exec) {
+    def audioDir = generatedAlienResources.map { it.dir('assets/alien/sounds') }
+    outputs.dir(audioDir)
+    doFirst {
+        audioDir.get().asFile.mkdirs()
+    }
+    commandLine '/usr/bin/python3', file('tools/generate_tripod_audio.py').absolutePath,
+            audioDir.get().asFile.absolutePath
+}
+
 tasks.register('generateTripodTexture') {
     def outputFile = generatedAlienResources.map { it.file('assets/alien/textures/entity/tripod.png') }
     outputs.file(outputFile)
@@ -156,7 +166,7 @@ processResources {
     ]
     inputs.properties replaceProperties
     filesMatching(['META-INF/mods.toml']) { expand replaceProperties }
-    dependsOn tasks.named('generateTripodTexture')
+    dependsOn tasks.named('generateTripodTexture'), tasks.named('generateTripodAudio')
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
