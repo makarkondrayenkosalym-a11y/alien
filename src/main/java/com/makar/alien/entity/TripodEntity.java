@@ -8,6 +8,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -20,8 +21,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.Level;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
@@ -136,11 +140,71 @@ public final class TripodEntity extends IronGolem {
         if (!this.level().isClientSide) {
             BlockState support = this.level().getBlockState(pos);
             if (!support.isAir()) {
-                // A short debris burst makes the foot visibly transfer its weight to the block.
-                // This is a particle event only: the supporting block is not destroyed.
+                // The impact is visible, but the actual support block is preserved.
                 this.level().levelEvent(2001, pos, Block.getId(support));
             }
+
+            // A heavy foot clears only small growth around its contact patch. Structural
+            // blocks, logs, leaves and the block currently supporting the foot are untouched.
+            crushFragileGrowth(pos);
+            sendFootfallShockwave(pos);
             this.playStepSound(pos, support);
+        }
+    }
+
+    private void crushFragileGrowth(BlockPos supportPos) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dy = 0; dy <= 1; dy++) {
+                    BlockPos candidate = supportPos.offset(dx, dy, dz);
+                    if (!this.level().hasChunkAt(candidate)) {
+                        continue;
+                    }
+
+                    BlockState state = this.level().getBlockState(candidate);
+                    if (state.hasBlockEntity()) {
+                        continue;
+                    }
+
+                    boolean fragileGrowth = state.is(BlockTags.FLOWERS)
+                            || state.is(BlockTags.SAPLINGS)
+                            || state.is(Blocks.TALL_GRASS)
+                            || state.is(Blocks.LARGE_FERN)
+                            || state.is(Blocks.FERN)
+                            || state.is(Blocks.DEAD_BUSH)
+                            || state.is(Blocks.VINE);
+                    if (fragileGrowth) {
+                        this.level().destroyBlock(candidate, false, this);
+                    }
+                }
+            }
+        }
+    }
+
+    private void sendFootfallShockwave(BlockPos pos) {
+        Vec3 impactCenter = new Vec3(pos.getX() + 0.5D, pos.getY() + 0.15D, pos.getZ() + 0.5D);
+        AABB affectedArea = new AABB(pos).inflate(1.75D, 0.9D, 1.75D);
+
+        for (LivingEntity nearby : this.level().getEntitiesOfClass(
+                LivingEntity.class, affectedArea,
+                candidate -> candidate != this && candidate.isAlive()
+                        && candidate.isPushable() && !candidate.isSpectator())) {
+            double dx = nearby.getX() - impactCenter.x;
+            double dz = nearby.getZ() - impactCenter.z;
+            double distanceSqr = dx * dx + dz * dz;
+            if (distanceSqr > 1.75D * 1.75D) {
+                continue;
+            }
+
+            if (distanceSqr < 0.0001D) {
+                dx = 1.0D;
+                dz = 0.0D;
+                distanceSqr = 1.0D;
+            }
+
+            double distance = Math.sqrt(distanceSqr);
+            double strength = (1.0D - distance / 1.75D) * 0.38D;
+            nearby.push(dx / distance * strength, 0.08D * strength, dz / distance * strength);
         }
     }
 
