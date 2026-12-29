@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.4.6
+**Version:** 1.4.7
 
 ## Game setup
 - Minecraft 1.20.1
@@ -18,7 +18,7 @@
 - Each leg's root pivot is recentered on the actual upper end of its long strut. The part offset and child cube offsets are shifted together, keeping the resting model in the same position while making hip rotation act from the correct joint instead of an arbitrary Blockbench group origin.
 - Knee and ankle rotate in opposition during lift-off and landing. Small mechanical hubs cover the new hinge points.
 - The gait now uses an alternating three-leg support pattern (left-front/right-middle/left-rear, then the opposite trio), a near-linear planted sweep, an eased lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
-- Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis shifts its pitch and roll subtly toward the currently planted support triangle instead of bouncing like a horse.
+- Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis now visibly transfers its weight from one planted tripod to the other, rolling toward the loaded legs while the foot IK keeps the soles anchored.
 - While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 7.5 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
 - A dedicated 3D surface graph searches loaded block collision tops, including ordinary terrain, logs and leaves. The pathfinder can link connected surfaces with rises up to 7 blocks and drops up to 6 blocks; it prefers safe clearances for the compact chassis and does not load new chunks.
 - Locomotion is driven by six persistent world-space foot anchors. The active tripod support group holds its planted feet while the chassis advances; the other three legs lift, reach forward, sample a real collision top and lock onto it before the support group swaps.
@@ -55,13 +55,13 @@
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
 - The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
-## Physical alternating tripod gait (1.4.6)
-- The six legs now use a true 50/50 alternating tripod cycle: one three-leg group is planted while the opposite group lifts, reaches, and plants; the groups then exchange roles.
-- The complete three-foot support group is required before the chassis is advanced. One or two surviving anchors are not accepted as a walking base.
-- The stride sweep is increased to 4.8 blocks and the full gait cycle is slowed to 104 ticks, giving the machine a deliberate heavy cadence rather than a fast sliding shuffle.
-- Both the normal surface route and the route-fallback now move the chassis from the world-space planted-foot anchors. The fallback no longer applies a direct player-directed body translation.
-- Swing feet rise through a 1.75-block recovery arc, with stronger knee flexion and visible body weight transfer during each alternating step.
-- Client-side ground sampling uses the same stance ratio, stride length, landing reach and lift height as the authoritative server gait.
+## Visible leg-to-leg weight transfer (1.4.7)
+- The gait now holds each tripod on the ground for 58% of its cycle. The incoming three legs plant before the previous three lift, creating a short six-foot hand-off instead of an abrupt support swap.
+- The chassis visibly rocks and shifts sideways toward the loaded tripod, then rolls across to the opposite set. A forward/back counter-rock and a small body settle make each step feel heavy rather than like a sliding model.
+- The upper sensor counter-rotates against both chassis pitch and roll, so it remains comparatively stable while the main body transfers its weight.
+- The planted-foot IK solves against the inverse chassis transform after every body lean/shift. Feet remain locked to their world-space anchors while the body moves above them.
+- The complete three-foot support group is still required before the server advances the chassis. The normal route and fallback both move from planted-foot anchors, not direct player-directed translation.
+- The 4.8-block stride, 104-tick heavy cadence and 1.75-block swing recovery remain. Server support timing, client foot sampling and rendered joint animation all use the same 58% stance ratio.
 
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
@@ -81,4 +81,4 @@
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.6\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.7\`.
