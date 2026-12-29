@@ -39,7 +39,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private static final float MODEL_SCALE = 8.4F;
     private static final float ROOT_Y = -241.324F;
-    private static final float CONTACT_RADIUS = 10.0F;
+    // Contact points are the centers of the six lowest foot pads in the supplied Blockbench model.
+    private static final float[] FOOT_LOCAL_X = {-2.11F, 2.00F, 2.00F, -2.11F, -2.09F, 2.36F};
+    private static final float[] FOOT_LOCAL_Z = {-1.07F, -1.07F, 0.50F, 0.50F, -2.65F, -2.65F};
 
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
     private static final float TWO_THIRDS_PI = Mth.TWO_PI / 3.0F;
@@ -265,12 +267,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         float[] from = vector(mainBeam, "from", new float[]{0.0F, 0.0F, 0.0F});
         float[] to = vector(mainBeam, "to", new float[]{1.0F, 1.0F, 1.0F});
-        float[] origin = vector(mainBeam, "origin", groupPivot);
         float fromAxis = from[mainAxis];
         float toAxis = to[mainAxis];
-        float proximal = Math.abs(toAxis - origin[mainAxis]) <= Math.abs(fromAxis - origin[mainAxis])
-                ? toAxis : fromAxis;
-        float distal = proximal == toAxis ? fromAxis : toAxis;
+        float[] groupData = vector(groups.get(node.get("uuid").getAsString()),
+                "rotation", new float[]{0.0F, 0.0F, 0.0F});
+        float fromY = rotateGroupY(calculateSegmentPivot(mainBeam, groupPivot, mainAxis, fromAxis), groupData);
+        float toY = rotateGroupY(calculateSegmentPivot(mainBeam, groupPivot, mainAxis, toAxis), groupData);
+        // Model Y grows downward. The upper end is the end with the smaller transformed model Y.
+        float proximal = fromY <= toY ? fromAxis : toAxis;
+        float distal = fromY <= toY ? toAxis : fromAxis;
         float cutOne = Mth.lerp(0.36F, proximal, distal);
         float cutTwo = Mth.lerp(0.70F, proximal, distal);
 
@@ -442,11 +447,25 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         return new float[]{values.get(0).getAsFloat(), values.get(1).getAsFloat(), values.get(2).getAsFloat()};
     }
 
+    private static float rotateGroupY(float[] modelOffset, float[] rotation) {
+        Quaternionf groupRotation = new Quaternionf().rotationZYX(
+                -rotation[2] * Mth.DEG_TO_RAD,
+                rotation[1] * Mth.DEG_TO_RAD,
+                -rotation[0] * Mth.DEG_TO_RAD);
+        return groupRotation.transform(new Vector3f(modelOffset[0], modelOffset[1], modelOffset[2])).y;
+    }
+
     private static float sampleFootTerrain(TripodEntity entity, int legIndex) {
-        float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
-        float angle = yaw + legIndex * (Mth.TWO_PI / 6.0F);
-        int blockX = Mth.floor(entity.getX() + Mth.sin(angle) * CONTACT_RADIUS);
-        int blockZ = Mth.floor(entity.getZ() + Mth.cos(angle) * CONTACT_RADIUS);
+        // Match the model renderer's 180° - bodyYaw rotation, then sample directly under this foot pad.
+        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(renderYaw);
+        float sin = Mth.sin(renderYaw);
+        float localX = FOOT_LOCAL_X[legIndex];
+        float localZ = FOOT_LOCAL_Z[legIndex];
+        double worldX = entity.getX() + cos * localX + sin * localZ;
+        double worldZ = entity.getZ() - sin * localX + cos * localZ;
+        int blockX = Mth.floor(worldX);
+        int blockZ = Mth.floor(worldZ);
         BlockPos samplePos = new BlockPos(blockX, Mth.floor(entity.getY()), blockZ);
         if (!entity.level().hasChunkAt(samplePos)) {
             return 0.0F;
