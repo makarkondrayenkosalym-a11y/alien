@@ -51,7 +51,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
     // Alternating hexapod tripod gait: left-front + right-middle + left-rear, then the opposite trio.
-    private static final float[] LEG_PHASE = {Mth.PI, 0.0F, Mth.PI, 0.0F, 0.0F, Mth.PI};
+    private static final float[] LEG_PHASE = {
+            Mth.TWO_PI * (2.0F / 3.0F), Mth.PI, Mth.TWO_PI * (5.0F / 6.0F),
+            Mth.TWO_PI * (4.0F / 6.0F), 0.0F, Mth.TWO_PI * (1.0F / 6.0F)
+    };
     private static final float[] LEG_SIDE_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
 
     private final ModelPart root;
@@ -704,7 +707,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         if (phase < 0.0F) {
             phase += Mth.TWO_PI;
         }
-        float stanceEnd = Mth.TWO_PI * 0.58F;
+        float stanceEnd = Mth.TWO_PI * 0.84F;
         float strideLocalZ;
         if (phase < stanceEnd) {
             strideLocalZ = 2.4F - (phase / stanceEnd) * 4.8F;
@@ -1198,7 +1201,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float slowSway = Mth.sin(ageInTicks * 0.018F);
 
         // A heavy hexapod keeps each foot planted for most of its cycle.
-        final float stanceEnd = Mth.TWO_PI * 0.58F;
+        final float stanceEnd = Mth.TWO_PI * 0.84F;
         float supportX = 0.0F;
         float supportZ = 0.0F;
         float supportCount = 0.0F;
@@ -1238,7 +1241,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float supportLeanZ = supportCount > 0.0F ? supportZ / supportCount : 0.0F;
         // The support centroid naturally moves from one side of the chassis to the other.
         // Blend measured contacts with the smooth tripod cycle so the weight shift never snaps.
-        float supportLeanX = Mth.lerp(0.38F, measuredSupportX, -Mth.sin(cycle) * 1.08F);
+        float supportLeanX = Mth.lerp(0.16F, measuredSupportX, -Mth.sin(cycle * 3.0F) * 0.34F);
         float meanSupportHeight = supportCount > 0.0F ? supportHeight / supportCount : 0.0F;
         float terrainVarianceX = supportCount > 1.0F
                 ? supportXX - supportX * supportX / supportCount : 1.0F;
@@ -1254,7 +1257,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float strideRock = Mth.sin(cycle - 0.42F);
         // When both tripods briefly touch down, the heavy chassis settles before loading the
         // next three legs. This is the visible "catch" between alternating steps.
-        float handoffCompression = 1.0F - Math.abs(Mth.sin(cycle));
+        float handoffCompression = 1.0F - Math.abs(Mth.sin(cycle * 3.0F));
 
         // Shift the complete chassis toward the loaded tripod and roll it over that support.
         // The planted-foot IK below compensates for this transform, keeping soles on the ground.
