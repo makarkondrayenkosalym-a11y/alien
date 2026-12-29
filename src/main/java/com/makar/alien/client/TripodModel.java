@@ -31,13 +31,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
     private static final float MODEL_SCALE = 4.2F;
-    // Calculated from the new model's transformed cube corners: the lowest foot is at 132.67 px.
-    private static final float ROOT_Y = -132.67F;
+    // The raw foot plane is +132.67 model units; LivingEntityRenderer then shifts the model up by 1.501 blocks (-24.016 units).
+    // This offset compensates for that vanilla renderer translation, placing the lowest foot face on the entity's ground Y.
+    private static final float ROOT_Y = -108.65F;
 
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
-    // Alternating three-leg support groups: 6/9/10, then 7/8/11.
-    private static final float[] LEG_PHASE = {0.0F, Mth.PI, Mth.PI, 0.0F, 0.0F, Mth.PI};
-    private static final float[] LEG_LIFT_SIGN = {1.0F, -1.0F, -1.0F, 1.0F, 1.0F, -1.0F};
+    // True alternating tripod gait: left-front/right-middle/left-rear alternate with the opposite diagonal set.
+    private static final float[] LEG_PHASE = {Mth.PI, 0.0F, Mth.PI, 0.0F, 0.0F, Mth.PI};
+    // z-rotation sign lifts each authored foot away from the ground on its swing phase.
+    private static final float[] LEG_LIFT_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
+    private static final float[] LEG_SIDE_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
 
     private final ModelPart root;
     private final ModelPart assembly;
@@ -221,11 +224,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
         float walk = Mth.clamp(limbSwingAmount, 0.0F, 1.0F);
-        float cycle = limbSwing * 0.38F;
+        float cycle = limbSwing * 0.65F;
         float idle = Mth.sin(ageInTicks * 0.035F);
 
-        // Heavy chassis subtly rises and settles; the original leg pivots stay in their authored positions.
-        assembly.y = ROOT_Y + idle * 0.28F;
+        // A small chassis counter-bob makes the legs look load-bearing without pulling the planted feet far off the floor.
+        assembly.y = ROOT_Y + idle * 0.10F + (1.0F - Mth.cos(cycle * 2.0F)) * 0.22F * walk;
+        assembly.xRot = Mth.sin(cycle) * 0.012F * walk;
+        assembly.zRot = Mth.cos(cycle * 0.5F) * 0.009F * walk;
+
         sensor.xRot = baseSensorX + headPitch * 0.0014F + Mth.sin(ageInTicks * 0.021F) * 0.025F;
         sensor.yRot = baseSensorY + netHeadYaw * 0.0018F + Mth.sin(ageInTicks * 0.017F) * 0.035F;
         leftSide.zRot = baseLeftZ + Mth.sin(ageInTicks * 0.07F) * 0.012F;
@@ -234,12 +240,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         for (int i = 0; i < legs.length; i++) {
             float step = cycle + LEG_PHASE[i];
             float swing = Mth.sin(step);
+            // Exactly half of the legs are in the lifted recovery phase at once; the other tripod supports the body.
             float lift = Math.max(0.0F, Mth.cos(step));
 
-            // Restrained motion keeps this much longer, heavier leg planted for most of its stride.
-            legs[i].xRot = baseLegX[i] + swing * 0.105F * walk;
-            legs[i].yRot = baseLegY[i] + Mth.cos(step) * 0.025F * walk;
-            legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * lift * 0.018F * walk;
+            // Each of the six source bones moves independently: long fore/aft stride, slight outward sweep,
+            // and a deliberate lift on recovery. The opposite diagonal tripod remains in its planted phase.
+            legs[i].xRot = baseLegX[i] + swing * 0.19F * walk;
+            legs[i].yRot = baseLegY[i] + swing * LEG_SIDE_SIGN[i] * 0.055F * walk;
+            legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * lift * 0.38F * walk;
         }
     }
 }

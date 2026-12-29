@@ -5,7 +5,7 @@ plugins {
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
 }
 
-version = '1.2.1'
+version = '1.2.2'
 group = 'com.makar.alien'
 base { archivesName = 'Alien-Hexapod' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
@@ -42,106 +42,97 @@ tasks.register('generateTripodTexture') {
         out.parentFile.mkdirs()
         def image = new java.awt.image.BufferedImage(2048, 2048, java.awt.image.BufferedImage.TYPE_INT_ARGB)
         def g = image.createGraphics()
-        // Draw the same four material tiles at 2x resolution to match the model's 2048 atlas UVs.
-        g.scale(2.0, 2.0)
         g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
         g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY)
         g.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE)
+        g.setComposite(java.awt.AlphaComposite.SrcOver)
+        // The UVs use four 1024x1024 quadrants. Draw at half-scale coordinates for a crisp, seamless atlas.
+        g.scale(2.0, 2.0)
 
-        def plate = { int x, int y, java.awt.Color base, java.awt.Color accent, int style, java.util.Random random ->
-            int w = 122 + random.nextInt(5)
-            int h = 122 + random.nextInt(5)
-            int variation = random.nextInt(11) - 5
-            def metal = new java.awt.Color(
-                    Math.max(0, Math.min(255, base.red + variation)),
-                    Math.max(0, Math.min(255, base.green + variation)),
-                    Math.max(0, Math.min(255, base.blue + variation)))
-            def dark = new java.awt.Color(Math.max(0, metal.red - 12), Math.max(0, metal.green - 12), Math.max(0, metal.blue - 12))
-            def light = new java.awt.Color(Math.min(255, metal.red + 15), Math.min(255, metal.green + 15), Math.min(255, metal.blue + 15))
-            g.setPaint(new java.awt.GradientPaint(x, y, light, x + w, y + h, dark))
-            g.fillRect(x, y, w, h)
-            g.setColor(new java.awt.Color(6, 9, 11)); g.setStroke(new java.awt.BasicStroke(2.0F))
-            g.drawRect(x + 1, y + 1, w - 3, h - 3)
-            g.setColor(new java.awt.Color(112, 122, 120, 180)); g.setStroke(new java.awt.BasicStroke(2.0F))
-            g.drawLine(x + 4, y + 4, x + w - 5, y + 4)
-            g.setColor(new java.awt.Color(83, 94, 93, 135)); g.setStroke(new java.awt.BasicStroke(1.0F))
-            g.drawLine(x + 4, y + 5, x + 4, y + h - 5)
-            g.setColor(new java.awt.Color(8, 12, 14, 230)); g.setStroke(new java.awt.BasicStroke(2.0F))
-            g.drawLine(x + 4, y + h - 5, x + w - 4, y + h - 5)
-            if (style == 0 || style == 3) {
-                int rib = x + 30 + random.nextInt(25)
-                g.setColor(new java.awt.Color(13, 18, 19, 170)); g.setStroke(new java.awt.BasicStroke(3.0F))
-                g.drawLine(rib, y + 17, rib, y + h - 18)
-                g.setColor(new java.awt.Color(95, 105, 103, 95)); g.setStroke(new java.awt.BasicStroke(1.0F))
-                g.drawLine(rib + 2, y + 18, rib + 2, y + h - 18)
-            } else {
-                int rib = y + 36 + random.nextInt(24)
-                g.setColor(new java.awt.Color(13, 18, 19, 160)); g.setStroke(new java.awt.BasicStroke(2.0F))
-                g.drawLine(x + 18, rib, x + w - 18, rib)
-                g.setColor(new java.awt.Color(104, 112, 109, 95)); g.setStroke(new java.awt.BasicStroke(1.0F))
-                g.drawLine(x + 20, rib - 1, x + w - 20, rib - 1)
-            }
-            // Recessed fasteners, not bright chrome bolts.
-            for (def p : [[x + 12, y + 12], [x + w - 13, y + 12], [x + 12, y + h - 13], [x + w - 13, y + h - 13]]) {
-                g.setColor(new java.awt.Color(5, 8, 9)); g.fillOval(p[0] - 3, p[1] - 3, 7, 7)
-                g.setColor(new java.awt.Color(114, 123, 119)); g.drawOval(p[0] - 3, p[1] - 3, 7, 7)
-                g.setColor(new java.awt.Color(180, 185, 176, 220)); g.fillRect(p[0] - 1, p[1] - 1, 2, 1)
-            }
-            if (random.nextInt(5) == 0) {
-                g.setColor(new java.awt.Color(accent.red, accent.green, accent.blue, 145))
-                g.setStroke(new java.awt.BasicStroke(2.0F))
-                if (style == 1) {
-                    g.drawLine(x + 40, y + 14, x + 88, y + 14)
-                    g.fillOval(x + w - 23, y + h - 23, 7, 7)
-                } else if (style == 2) {
-                    g.drawLine(x + 15, y + h - 19, x + 76, y + h - 19)
-                } else if (style == 0) {
-                    g.drawLine(x + 17, y + 26, x + 17, y + 70)
-                }
-            }
-            // Short directional grinding marks catch light at grazing angles.
-            for (int j = 0; j < 18; j++) {
-                int sx = x + 18 + random.nextInt(Math.max(1, w - 35))
-                int sy = y + 18 + random.nextInt(Math.max(1, h - 35))
-                int shade = 73 + random.nextInt(43)
-                int alpha = 20 + random.nextInt(45)
-                g.setColor(new java.awt.Color(shade, shade + 3, shade + 2, alpha))
-                g.setStroke(new java.awt.BasicStroke(1.0F))
-                g.drawLine(sx, sy, Math.min(x + w - 7, sx + 3 + random.nextInt(22)), sy)
-            }
-        }
+        def metal = { int ox, int oy, java.awt.Color[] tones, long seed, boolean polished ->
+            g.setClip(ox, oy, 512, 512)
+            float[] stops = [0.0F, 0.18F, 0.34F, 0.47F, 0.55F, 0.76F, 1.0F] as float[]
+            g.setPaint(new java.awt.LinearGradientPaint(
+                    new java.awt.geom.Point2D.Float(ox + 12.0F, oy + 10.0F),
+                    new java.awt.geom.Point2D.Float(ox + 500.0F, oy + 490.0F),
+                    stops, tones))
+            g.fillRect(ox, oy, 512, 512)
 
-        def material = { int ox, int oy, java.awt.Color base, java.awt.Color accent, int style, long seed ->
-            g.setColor(base); g.fillRect(ox, oy, 512, 512)
+            // Broad, soft reflection bands create a polished brushed-metal shimmer without obvious panel tiling.
+            float[] sheenStops = [0.0F, 0.28F, 0.42F, 0.50F, 0.60F, 1.0F] as float[]
+            java.awt.Color[] sheenColors = [
+                    new java.awt.Color(255, 255, 255, 0),
+                    new java.awt.Color(245, 252, 255, polished ? 12 : 7),
+                    new java.awt.Color(255, 255, 255, polished ? 34 : 18),
+                    new java.awt.Color(220, 238, 242, polished ? 19 : 9),
+                    new java.awt.Color(255, 255, 255, 4),
+                    new java.awt.Color(255, 255, 255, 0)
+            ] as java.awt.Color[]
+            g.setPaint(new java.awt.LinearGradientPaint(
+                    new java.awt.geom.Point2D.Float(ox + 58.0F, oy + 18.0F),
+                    new java.awt.geom.Point2D.Float(ox + 410.0F, oy + 500.0F),
+                    sheenStops, sheenColors))
+            g.fillRect(ox, oy, 512, 512)
+
+            // Very fine directional grain: low-opacity lines only, no speckle/noise patches.
             def random = new java.util.Random(seed)
-            // Broad armour panels instead of a noisy checker pattern. All UV crops land on opaque steel.
-            for (int row = 0; row < 4; row++) {
-                for (int col = 0; col < 4; col++) {
-                    int px = ox + col * 128 + 3
-                    int py = oy + row * 128 + 3
-                    plate(px, py, base, accent, style, random)
-                }
-            }
-            // Fine brushed-metal grain across each material quadrant.
-            for (int i = 0; i < 8500; i++) {
-                int px = ox + 2 + random.nextInt(508)
-                int py = oy + 2 + random.nextInt(508)
-                int shade = 55 + random.nextInt(65)
-                int alpha = 12 + random.nextInt(36)
-                g.setColor(new java.awt.Color(shade, shade + 3, shade + 2, alpha))
-                if (i % 7 == 0) {
-                    g.drawLine(px, py, Math.min(ox + 510, px + 2 + random.nextInt(8)), py)
+            for (int i = 0; i < 520; i++) {
+                int px = ox + 8 + random.nextInt(496)
+                int py = oy + 8 + random.nextInt(496)
+                int alpha = 4 + random.nextInt(polished ? 8 : 10)
+                int len = 12 + random.nextInt(95)
+                int shade = 190 + random.nextInt(55)
+                g.setColor(new java.awt.Color(shade, Math.min(255, shade + 2), Math.min(255, shade + 3), alpha))
+                g.setStroke(new java.awt.BasicStroke(0.45F))
+                if (i % 5 == 0) {
+                    g.drawLine(px, py, px, Math.min(oy + 508, py + len))
                 } else {
-                    g.fillRect(px, py, 1, 1)
+                    g.drawLine(px, py, Math.min(ox + 508, px + len), py)
                 }
             }
+
+            // Restrained bevel reflections along two long edges keep the head cap looking like one machined shell.
+            g.setStroke(new java.awt.BasicStroke(1.2F))
+            g.setColor(new java.awt.Color(245, 252, 255, polished ? 38 : 20))
+            g.drawRoundRect(ox + 18, oy + 18, 476, 476, 28, 28)
+            g.setStroke(new java.awt.BasicStroke(1.0F))
+            g.setColor(new java.awt.Color(8, 13, 16, polished ? 42 : 55))
+            g.drawRoundRect(ox + 22, oy + 22, 468, 468, 24, 24)
+
+            // Two long uninterrupted machining lines; deliberately no repeated bolt / tile grid.
+            g.setStroke(new java.awt.BasicStroke(1.0F))
+            g.setColor(new java.awt.Color(245, 252, 255, polished ? 24 : 14))
+            g.drawLine(ox + 58, oy + 78, ox + 438, oy + 78)
+            g.setColor(new java.awt.Color(4, 8, 10, 28))
+            g.drawLine(ox + 58, oy + 436, ox + 438, oy + 436)
+            g.setClip(null)
         }
 
-        // TL: forged leg armour; TR: sensor steel; BL: side appendages; BR: central dark-titanium hull.
-        material(0, 0, new java.awt.Color(43, 51, 52), new java.awt.Color(154, 105, 63), 0, 61021L)
-        material(512, 0, new java.awt.Color(37, 46, 49), new java.awt.Color(47, 142, 137), 1, 61022L)
-        material(0, 512, new java.awt.Color(49, 53, 51), new java.awt.Color(169, 116, 68), 2, 61023L)
-        material(512, 512, new java.awt.Color(34, 41, 43), new java.awt.Color(125, 137, 132), 3, 61024L)
+        // TL: dark graphite legs; TR: bright polished titanium head; BL: satin side plating; BR: deep gunmetal hull.
+        metal(0, 0, [
+                new java.awt.Color(39, 48, 51), new java.awt.Color(61, 72, 75),
+                new java.awt.Color(111, 123, 125), new java.awt.Color(76, 88, 91),
+                new java.awt.Color(49, 59, 62), new java.awt.Color(83, 95, 98),
+                new java.awt.Color(37, 45, 48)
+        ] as java.awt.Color[], 73121L, false)
+        metal(512, 0, [
+                new java.awt.Color(67, 78, 82), new java.awt.Color(130, 143, 148),
+                new java.awt.Color(191, 202, 205), new java.awt.Color(235, 241, 241),
+                new java.awt.Color(166, 181, 184), new java.awt.Color(101, 115, 119),
+                new java.awt.Color(58, 69, 73)
+        ] as java.awt.Color[], 73122L, true)
+        metal(0, 512, [
+                new java.awt.Color(55, 66, 68), new java.awt.Color(89, 101, 102),
+                new java.awt.Color(148, 157, 151), new java.awt.Color(188, 192, 181),
+                new java.awt.Color(132, 145, 143), new java.awt.Color(73, 84, 86),
+                new java.awt.Color(46, 56, 59)
+        ] as java.awt.Color[], 73123L, false)
+        metal(512, 512, [
+                new java.awt.Color(28, 36, 39), new java.awt.Color(49, 59, 62),
+                new java.awt.Color(90, 101, 103), new java.awt.Color(126, 137, 137),
+                new java.awt.Color(80, 91, 94), new java.awt.Color(43, 52, 55),
+                new java.awt.Color(25, 32, 35)
+        ] as java.awt.Color[], 73124L, false)
 
         javax.imageio.ImageIO.write(image, 'png', out)
         g.dispose()

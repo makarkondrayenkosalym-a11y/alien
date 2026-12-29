@@ -28,10 +28,10 @@ public final class AlienMod {
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
 
-    // The uploaded exxe.bbmodel spans about 16.8 blocks vertically and 8.2 horizontally.
+    // The visible legs span widely, but the collision core is intentionally narrow so players can approach and pass between them.
     public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
             () -> EntityType.Builder.<TripodEntity>of(TripodEntity::new, MobCategory.MONSTER)
-                    .sized(8.6F, 17.4F)
+                    .sized(2.0F, 17.0F)
                     .clientTrackingRange(32)
                     .updateInterval(2)
                     .build("tripod"));
