@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -395,6 +396,10 @@ public final class TripodSurfaceWalker {
                 // The next planted position is the leading end of the stance sweep.
                 Vec3 proposed = supportBody.add(baseOffset).add(forward.scale(STRIDE_LENGTH * 0.5D));
                 Vec3 landingSurface = sampleLandingSurface(proposed.x, proposed.z, preferredLandingY);
+                Vec3 playerStompLanding = findPlayerStompLanding(supportBody);
+                if (playerStompLanding != null) {
+                    landingSurface = playerStompLanding;
+                }
                 swingTargetValid[i] = landingSurface != null;
                 if (landingSurface == null) {
                     // A foot cannot transfer weight to an unverified point in the air.
@@ -499,6 +504,40 @@ public final class TripodSurfaceWalker {
                 0.0D,
                 -sin * FOOT_X[index] + cos * localZ
         );
+    }
+
+    /**
+     * When a player is close enough for a real foot strike, bias the next swinging leg toward
+     * the player's predicted ground position. The prediction is deliberately short and the
+     * final point still has to resolve to a loaded collision surface.
+     */
+    private Vec3 findPlayerStompLanding(Vec3 supportBody) {
+        Player target = entity.level().getNearestPlayer(entity, 14.0D);
+        if (target == null || !target.isAlive() || target.isSpectator()) {
+            return null;
+        }
+
+        double dx = target.getX() - supportBody.x;
+        double dz = target.getZ() - supportBody.z;
+        if (dx * dx + dz * dz > 13.0D * 13.0D) {
+            return null;
+        }
+
+        Vec3 horizontalMotion = new Vec3(
+                target.getDeltaMovement().x, 0.0D, target.getDeltaMovement().z);
+        double leadDistance = horizontalMotion.length();
+        if (leadDistance > 0.0001D) {
+            horizontalMotion = horizontalMotion.scale(Math.min(4.0D, 1.25D / leadDistance));
+        }
+        Vec3 predicted = target.position().add(horizontalMotion);
+
+        double predictedDx = predicted.x - supportBody.x;
+        double predictedDz = predicted.z - supportBody.z;
+        if (predictedDx * predictedDx + predictedDz * predictedDz > 13.5D * 13.5D) {
+            return null;
+        }
+
+        return sampleLandingSurface(predicted.x, predicted.z, target.getY());
     }
 
     private Vec3 sampleLandingSurface(double x, double z, double preferredY) {
