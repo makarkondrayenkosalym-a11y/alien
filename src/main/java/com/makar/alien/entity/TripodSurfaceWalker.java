@@ -29,7 +29,8 @@ public final class TripodSurfaceWalker {
     private static final float[] FOOT_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
     private static final float[] PHASE = {Mth.PI, 0.0F, Mth.PI, 0.0F, 0.0F, Mth.PI};
 
-    private static final float STANCE_FRACTION = 0.50F;
+    // The new tripod lands before the old one lifts, giving the chassis a visible weight-transfer window.
+    private static final float STANCE_FRACTION = 0.58F;
     private static final float STRIDE_LENGTH = 4.8F;
     public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
     private static final double MAX_STEP_UP = 7.0D;
