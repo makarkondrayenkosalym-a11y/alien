@@ -27,10 +27,15 @@ import java.util.PriorityQueue;
 public final class TripodSurfaceWalker {
     private static final float[] FOOT_X = {-3.019F, 3.028F, 3.174F, -3.151F, -2.888F, 3.272F};
     private static final float[] FOOT_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
-    private static final float[] PHASE = {Mth.PI, 0.0F, Mth.PI, 0.0F, 0.0F, Mth.PI};
+    // Rear-left -> rear-right -> middle-left -> middle-right -> front-left -> front-right.
+    // The phase wave travels along the body, one leg at a time.
+    private static final float[] PHASE = {
+            Mth.TWO_PI * (2.0F / 3.0F), Mth.PI, Mth.TWO_PI * (5.0F / 6.0F),
+            Mth.TWO_PI * (4.0F / 6.0F), 0.0F, Mth.TWO_PI * (1.0F / 6.0F)
+    };
 
     // The new tripod lands before the old one lifts, giving the chassis a visible weight-transfer window.
-    private static final float STANCE_FRACTION = 0.58F;
+    // 84% stance leaves a single 16%-cycle swing window for each of the six phase-offset legs.\n    private static final float STANCE_FRACTION = 0.84F;
     private static final float STRIDE_LENGTH = 4.8F;
     public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.78F;
@@ -321,6 +326,7 @@ public final class TripodSurfaceWalker {
 
     private void updateFootCycle(double preferredLandingY) {
         boolean[] nowSwinging = new boolean[6];
+        boolean[] nowSupporting = new boolean[6];
         boolean[] enteringSwing = new boolean[6];
         boolean[] landing = new boolean[6];
         float[] phaseProgress = new float[6];
@@ -332,6 +338,7 @@ public final class TripodSurfaceWalker {
                 phase += Mth.TWO_PI;
             }
             nowSwinging[i] = phase >= stanceEnd;
+            nowSupporting[i] = !nowSwinging[i];
             phaseProgress[i] = nowSwinging[i]
                     ? (phase - stanceEnd) / (Mth.TWO_PI - stanceEnd)
                     : phase / stanceEnd;
@@ -348,7 +355,7 @@ public final class TripodSurfaceWalker {
             }
         }
 
-        Vec3 supportBody = calculateBodyFromSupport(nowSwinging, phaseProgress);
+        Vec3 supportBody = calculateBodyFromSupport(nowSupporting, phaseProgress);
         if (supportBody == null) {
             supportBody = entity.position();
         }
