@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.3.0
+**Version:** 1.4.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -22,7 +22,9 @@
 - A dedicated 3D surface graph searches loaded block collision tops, including ordinary terrain, logs and leaves. The pathfinder can link connected surfaces with rises up to 7 blocks and drops up to 6 blocks; it prefers safe clearances for the compact chassis and does not load new chunks.
 - Locomotion is driven by six persistent world-space foot anchors. The active tripod support group holds its planted feet while the chassis advances; the other three legs lift, reach forward, sample a real collision top and lock onto it before the support group swaps.
 - The body position is calculated from the planted support triangle rather than being moved by vanilla ground navigation. It follows the height of the supports gradually, allowing actual traversal up connected trunks/branches and down onto lower surfaces when a reachable top exists.
-- Client animation uses matching world-space foot anchors: a planted sole stays fixed while the body passes over it, then swings to the next sampled surface with a clearance arc. The foot pad tracks the contact point instead of skating across the ground.
+- The gait clock is synchronized from server to client, so the rendered lift/plant timing follows the actual body traversal instead of relying on a separate limb-swing estimate.
+- Client-side leg pose uses two-link inverse kinematics for hip and knee, then solves the ankle segment against the sampled contact normal. The upper, middle and lower beam lengths stay fixed; the sole stays at its planted world-space point instead of being moved by stretching the lower leg.
+- A four-point surface-height probe estimates the contact slope around the sole. The ankle rotates the final segment to sit flush on uneven tops, while the knee bends outward to preserve a clear mechanical fold.
 - The visible legs and compact collision chassis can pass through leaf volumes. This is a surface-top climber, not a magnetic wall crawler: it does not yet walk upside-down or cling to arbitrary vertical faces, and gaps wider than a leg's reach still require a route around.
 
 ## Player search and patrol
@@ -43,4 +45,4 @@
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.3.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.0\`.
