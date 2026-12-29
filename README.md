@@ -12,17 +12,17 @@
 - Visual model scale: 9.0×. The rendered walker is roughly 36 blocks tall. Its registered selection/collision bounds now cover a 12-block-wide × 36-block-tall silhouette, replacing the old 2.2 × 3.6 core that made the visible legs and upper body impossible to target consistently.
 
 ## Articulated movement
-- Every one of the six legs now uses four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an added second independently animated knee joint.
+- Each authored leg assembly uses four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an added second independently animated knee joint; the current film-style rig renders and animates one selected three-leg tripod.
 - Registered Forge's normal entity-gravity attribute (0.08) in the custom attribute supplier; this prevents the null-gravity ticking crash on Forge 1.20.1.
 - The original long metallic beam in each leg is split into four continuous rigid pieces. The split pivots are calculated through the beam's original Blockbench rotation, so the neutral pose preserves the uploaded model's geometry.
 - Each leg's root pivot is recentered on the actual upper end of its long strut. The part offset and child cube offsets are shifted together, keeping the resting model in the same position while making hip rotation act from the correct joint instead of an arbitrary Blockbench group origin.
 - Knee and ankle rotate in opposition during lift-off and landing. Small mechanical hubs cover the new hinge points.
-- The gait uses six phase-offset legs in a sequential rear-to-front wave, with a near-linear planted sweep, an eased lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
+- The current film-style gait uses three active legs in a 120-degree travelling wave, with a long planted sweep, a high lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
 - Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis now visibly transfers its weight from one planted tripod to the other, rolling toward the loaded legs while the foot IK keeps the soles anchored.
 - While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 7.5 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
 - A dedicated 3D surface graph searches loaded block collision tops, including ordinary terrain, logs and leaves. The pathfinder can link connected surfaces with rises up to 7 blocks and drops up to 6 blocks; it prefers safe clearances for the compact chassis and does not load new chunks.
-- Locomotion is driven by six persistent world-space foot anchors. Five planted legs hold the chassis while the sixth lifts, reaches forward, samples a real collision top and locks onto it before the next leg begins its swing.
-- The body position is calculated from the five planted world-space supports rather than being moved by vanilla ground navigation. It follows the height of the supports gradually, allowing actual traversal up connected trunks/branches and down onto lower surfaces when a reachable top exists.
+- Locomotion is driven by three persistent world-space foot anchors. Two planted legs hold the chassis while the third lifts, reaches forward, samples a real collision top and locks onto it before the next leg begins its swing.
+- The body position is calculated from the two planted world-space supports rather than being moved by vanilla ground navigation. It follows the height of the supports gradually, allowing actual traversal up connected trunks/branches and down onto lower surfaces when a reachable top exists.
 - The gait clock is synchronized from server to client, so the rendered lift/plant timing follows the actual body traversal instead of relying on a separate limb-swing estimate.
 - Client-side leg pose uses a three-link FABRIK solver for hip, knee and hock, then counter-rotates the ankle against the sampled contact normal. All four rigid beam sections keep their authored lengths; the sole stays at its planted world-space point instead of stretching a segment.
 - A four-point surface-height probe estimates the contact slope around the sole. The ankle rotates the final segment to sit flush on uneven tops, while the knee bends outward to preserve a clear mechanical fold.
@@ -40,7 +40,7 @@
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
 - Swing feet rise up to 1.25 blocks in a long, eased recovery arc, giving the machine a high, deliberate heavy step rather than a short insect-like shuffle.
-- The sequential six-leg wave remains synchronized with the server gait phase; unsupported landing points are never invented.
+- The three-leg travelling wave remains synchronized with the server gait phase; unsupported landing points are never invented.
 
 ## Independent sensor tracking and heavy turning
 - The upper sensor now tracks the selected player or nearby point independently from the chassis heading; the body no longer forces the head back to its own yaw every movement tick.
@@ -83,4 +83,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.5.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.6.0\`.
