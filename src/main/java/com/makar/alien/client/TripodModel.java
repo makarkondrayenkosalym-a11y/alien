@@ -668,8 +668,21 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(renderYaw);
         float sin = Mth.sin(renderYaw);
-        double footX = entity.getX() + cos * FOOT_LOCAL_X[legIndex] + sin * FOOT_LOCAL_Z[legIndex];
-        double footZ = entity.getZ() - sin * FOOT_LOCAL_X[legIndex] + cos * FOOT_LOCAL_Z[legIndex];
+        float phase = (entity.getWalkerGaitPhase() + LEG_PHASE[legIndex]) % Mth.TWO_PI;
+        if (phase < 0.0F) {
+            phase += Mth.TWO_PI;
+        }
+        float stanceEnd = Mth.TWO_PI * 0.68F;
+        float strideLocalZ;
+        if (phase < stanceEnd) {
+            strideLocalZ = 2.0F - (phase / stanceEnd) * 4.0F;
+        } else {
+            float swing = (phase - stanceEnd) / (Mth.TWO_PI - stanceEnd);
+            strideLocalZ = -2.0F + swing * 4.0F;
+        }
+        float localZ = FOOT_LOCAL_Z[legIndex] + strideLocalZ;
+        double footX = entity.getX() + cos * FOOT_LOCAL_X[legIndex] + sin * localZ;
+        double footZ = entity.getZ() - sin * FOOT_LOCAL_X[legIndex] + cos * localZ;
         return findFootSurfaceAt(entity, footX, footZ, entity.getY());
     }
 
@@ -831,12 +844,21 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         double baseWorldX = entityX + cos * FOOT_LOCAL_X[index] + sin * FOOT_LOCAL_Z[index];
         double baseWorldZ = entityZ - sin * FOOT_LOCAL_X[index] + cos * FOOT_LOCAL_Z[index];
+        float strideLocalZ;
+        if (step < stanceEnd) {
+            strideLocalZ = 2.0F - (step / stanceEnd) * 4.0F;
+        } else {
+            float swingProgress = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
+            strideLocalZ = -2.0F + swingProgress * 4.0F;
+        }
+        double projectedFootX = baseWorldX + sin * strideLocalZ;
+        double projectedFootZ = baseWorldZ + cos * strideLocalZ;
 
         if (!cache.anchorInitialized[index]) {
             Vec3 initial = new Vec3(
-                    baseWorldX + cos * cache.localOffsetX[index] + sin * cache.localOffsetZ[index],
+                    projectedFootX + cos * cache.localOffsetX[index] + sin * cache.localOffsetZ[index],
                     entityY + cache.heightDelta[index],
-                    baseWorldZ - sin * cache.localOffsetX[index] + cos * cache.localOffsetZ[index]);
+                    projectedFootZ - sin * cache.localOffsetX[index] + cos * cache.localOffsetZ[index]);
             cache.footAnchors[index] = initial;
             cache.swingStarts[index] = initial;
             cache.swingTargets[index] = initial;
