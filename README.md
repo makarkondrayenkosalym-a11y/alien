@@ -1,6 +1,6 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 1.8.0
+**Version:** 1.9.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -31,7 +31,7 @@
 ## Foot-to-world interaction
 - Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
 - The contact patch clears only small vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines). It does not break the supporting block, logs, leaves, stone, buildings or block entities.
-- A planted foot now delivers real stomp damage (18 at the center, falling to 13 near the edge) and a stronger radial knockback to living entities caught within 2.85 blocks. The strike is synchronized to the server's real foot-plant event.
+- A planted foot now delivers real stomp damage (24 at the center, falling to 16 near the edge) and radial knockback to living entities within 4.25 blocks. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
 ## Multi-joint cinematic leg rig
@@ -48,7 +48,7 @@
 - Chassis yaw is limited to 1.45 degrees per tick so a colossal walker turns deliberately rather than snapping like a small mob.
 
 ## Pursuit and collision bounds
-- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination more frequently and closes to a 7.5-block stand-off.
+- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination more frequently and closes to a 7.5-block stand-off; the 9.5-block forward foot reach lets the leading sole strike into that approach space.
 - If the 3D surface graph temporarily cannot connect the current position to the destination, the walker attempts a slow ground-following step. Every fallback step requires a sampled collision surface, a small height change and a clear central chassis; it will not cross gaps, solid walls or unloaded chunks.
 - Entity dimensions are 12 × 36 blocks, covering the full visible body and the three-leg footprint for F3+B, picking and projectile/entity hit tests. The renderer shadow radius is increased to match the larger silhouette.
 
@@ -83,4 +83,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.8.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.9.0\`.

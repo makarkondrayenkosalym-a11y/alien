@@ -152,8 +152,9 @@ public final class TripodEntity extends IronGolem {
         this.surfaceWalker.clearDestination();
     }
 
-    void onFootPlant(BlockPos pos) {
+    void onFootPlant(Vec3 footContact) {
         if (!this.level().isClientSide) {
+            BlockPos pos = BlockPos.containing(footContact.x, footContact.y - 0.02D, footContact.z);
             BlockState support = this.level().getBlockState(pos);
             if (!support.isAir()) {
                 // The impact is visible, but the actual support block is preserved.
@@ -163,7 +164,7 @@ public final class TripodEntity extends IronGolem {
             // A heavy foot clears only small growth around its contact patch. Structural
             // blocks, logs, leaves and the block currently supporting the foot are untouched.
             crushFragileGrowth(pos);
-            sendFootfallShockwave(pos);
+            sendFootfallShockwave(footContact);
             this.playStepSound(pos, support);
         }
     }
@@ -197,10 +198,12 @@ public final class TripodEntity extends IronGolem {
         }
     }
 
-    private void sendFootfallShockwave(BlockPos pos) {
-        Vec3 impactCenter = new Vec3(pos.getX() + 0.5D, pos.getY() + 0.15D, pos.getZ() + 0.5D);
-        final double impactRadius = 2.85D;
-        AABB affectedArea = new AABB(pos).inflate(impactRadius, 1.35D, impactRadius);
+    private void sendFootfallShockwave(Vec3 footContact) {
+        Vec3 impactCenter = footContact.add(0.0D, 0.15D, 0.0D);
+        final double impactRadius = 4.25D;
+        AABB affectedArea = new AABB(
+                impactCenter.x - impactRadius, impactCenter.y - 2.35D, impactCenter.z - impactRadius,
+                impactCenter.x + impactRadius, impactCenter.y + 2.35D, impactCenter.z + impactRadius);
 
         for (LivingEntity nearby : this.level().getEntitiesOfClass(
                 LivingEntity.class, affectedArea,
@@ -222,10 +225,10 @@ public final class TripodEntity extends IronGolem {
             double distance = Math.sqrt(distanceSqr);
             // A planted leg is a true physical attack, not just a cosmetic push.
             // The damage falls off toward the edge of the contact shockwave.
-            float stompDamage = (float) (18.0D - 5.0D * (distance / impactRadius));
+            float stompDamage = (float) (24.0D - 8.0D * (distance / impactRadius));
             nearby.hurt(this.damageSources().mobAttack(this), stompDamage);
 
-            double strength = (1.0D - distance / impactRadius) * 0.72D;
+            double strength = (1.0D - distance / impactRadius) * 0.86D;
             if (nearby.isPushable()) {
                 nearby.push(dx / distance * strength, 0.16D * strength, dz / distance * strength);
             }

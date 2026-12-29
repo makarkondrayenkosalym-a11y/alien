@@ -59,6 +59,7 @@ public final class TripodSurfaceWalker {
     private final Vec3[] swingStarts = new Vec3[LEG_COUNT];
     private final Vec3[] swingTargets = new Vec3[LEG_COUNT];
     private final boolean[] swinging = new boolean[LEG_COUNT];
+    private final boolean[] swingTargetValid = new boolean[LEG_COUNT];
     private boolean initialized;
 
     private Vec3 destination;
@@ -94,6 +95,9 @@ public final class TripodSurfaceWalker {
         routeIndex = 0;
         routeCooldown = 0;
         entity.setWalkerMotion(gaitPhase, false);
+        for (int i = 0; i < LEG_COUNT; i++) {
+            swingTargetValid[i] = false;
+        }
     }
 
     public boolean isMoving() {
@@ -313,6 +317,7 @@ public final class TripodSurfaceWalker {
                 swingStarts[i] = null;
                 swingTargets[i] = null;
                 swinging[i] = false;
+                swingTargetValid[i] = false;
                 continue;
             }
             float phase = PHASE[i] % Mth.TWO_PI;
@@ -328,6 +333,7 @@ public final class TripodSurfaceWalker {
             }
             swingStarts[i] = footAnchors[i];
             swingTargets[i] = footAnchors[i];
+            swingTargetValid[i] = false;
         }
         initialized = true;
     }
@@ -357,12 +363,17 @@ public final class TripodSurfaceWalker {
             landing[i] = !nowSwinging[i] && swinging[i];
         }
 
-        // A completed swing locks its sole onto the actual sampled collision surface.
+        // A completed swing locks its sole onto a confirmed collision surface. Failed probes
+        // keep the previous anchor and never emit a false footfall or damage pulse.
         for (int i = 0; i < LEG_COUNT; i++) {
             if (isLegActive(i) && landing[i]) {
-                footAnchors[i] = swingTargets[i];
-                entity.onFootPlant(BlockPos.containing(
-                        footAnchors[i].x, footAnchors[i].y - 0.02D, footAnchors[i].z));
+                if (swingTargetValid[i] && swingTargets[i] != null) {
+                    footAnchors[i] = swingTargets[i];
+                    entity.onFootPlant(footAnchors[i]);
+                } else if (swingStarts[i] != null) {
+                    footAnchors[i] = swingStarts[i];
+                }
+                swingTargetValid[i] = false;
             }
         }
 
@@ -383,10 +394,13 @@ public final class TripodSurfaceWalker {
                 Vec3 forward = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
                 // The next planted position is the leading end of the stance sweep.
                 Vec3 proposed = supportBody.add(baseOffset).add(forward.scale(STRIDE_LENGTH * 0.5D));
-                swingTargets[i] = sampleLandingSurface(proposed.x, proposed.z, preferredLandingY);
-                if (swingTargets[i] == null) {
+                Vec3 landingSurface = sampleLandingSurface(proposed.x, proposed.z, preferredLandingY);
+                swingTargetValid[i] = landingSurface != null;
+                if (landingSurface == null) {
                     // A foot cannot transfer weight to an unverified point in the air.
                     swingTargets[i] = swingStarts[i];
+                } else {
+                    swingTargets[i] = landingSurface;
                 }
             }
 
