@@ -940,7 +940,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             Vec3 start = cache.swingStarts[index];
             Vec3 target = cache.swingTargets[index];
             Vec3 blended = start.lerp(target, eased);
-            worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * 0.90D, blended.z);
+            worldFoot = new Vec3(blended.x, blended.y + Mth.sin(swing * Mth.PI) * 1.25D, blended.z);
         }
 
         solveAnchoredLeg(entity, index, worldFoot,
