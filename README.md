@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.4.0
+**Version:** 1.4.1
 
 ## Game setup
 - Minecraft 1.20.1
@@ -26,6 +26,12 @@
 - Client-side leg pose uses two-link inverse kinematics for hip and knee, then solves the ankle segment against the sampled contact normal. The upper, middle and lower beam lengths stay fixed; the sole stays at its planted world-space point instead of being moved by stretching the lower leg.
 - A four-point surface-height probe estimates the contact slope around the sole. The ankle rotates the final segment to sit flush on uneven tops, while the knee bends outward to preserve a clear mechanical fold.
 - The visible legs and compact collision chassis can pass through leaf volumes. This is a surface-top climber, not a magnetic wall crawler: it does not yet walk upside-down or cling to arbitrary vertical faces, and gaps wider than a leg's reach still require a route around.
+
+## Foot-to-world interaction
+- Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
+- The contact patch clears only small vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines). It does not break the supporting block, logs, leaves, stone, buildings or block entities.
+- Nearby pushable living entities feel a short, non-damaging ground jolt when a foot lands. The effect falls off with distance and does not apply direct damage.
+- Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
