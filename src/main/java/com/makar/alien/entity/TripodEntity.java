@@ -110,11 +110,11 @@ public final class TripodEntity extends IronGolem {
 
     @Override
     protected void playStepSound(BlockPos pos, BlockState state) {
-        this.playSound(AlienMod.TRIPOD_STEP.get(), 2.6F,
-                0.68F + this.random.nextFloat() * 0.06F);
+        this.playSound(AlienMod.TRIPOD_STEP.get(), 5.0F,
+                0.74F + this.random.nextFloat() * 0.045F);
         if ((this.stepCounter++ & 1) == 0) {
-            this.playSound(AlienMod.TRIPOD_SERVO.get(), 0.82F,
-                    0.78F + this.random.nextFloat() * 0.08F);
+            this.playSound(AlienMod.TRIPOD_SERVO.get(), 1.20F,
+                    0.72F + this.random.nextFloat() * 0.06F);
         }
     }
 

@@ -17,8 +17,11 @@ import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -37,11 +40,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
-    private static final float MODEL_SCALE = 8.4F;
-    private static final float ROOT_Y = -241.324F;
-    // Contact points are the centers of the six lowest foot pads in the supplied Blockbench model.
-    private static final float[] FOOT_LOCAL_X = {-1.606F, 2.000F, 2.000F, -1.606F, -1.606F, 2.364F};
-    private static final float[] FOOT_LOCAL_Z = {-1.070F, -1.070F, 0.505F, 0.505F, -2.645F, -2.645F};
+    // Slightly larger than 1.2.7; ROOT_Y is recalibrated so the six soles still touch the floor.
+    private static final float MODEL_SCALE = 9.0F;
+    private static final float ROOT_Y = -259.10F;
+    // Sole centers measured from the actual lowest foot-pad vertices in exxe.bbmodel.
+    private static final float[] FOOT_LOCAL_X = {-3.019F, 3.028F, 3.174F, -3.151F, -2.888F, 3.272F};
+    private static final float[] FOOT_LOCAL_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
 
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
     // Alternating hexapod tripod gait: left-front + right-middle + left-rear, then the opposite trio.
@@ -61,6 +65,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private final float[] baseLegY = new float[6];
     private final float[] baseLegZ = new float[6];
     private final float[] baseKneeX = new float[6];
+    private final float[] baseKneeY = new float[6];
     private final float[] baseKneeZ = new float[6];
     private final float[] baseFootX = new float[6];
     private final float[] baseFootY = new float[6];
@@ -70,6 +75,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private final float baseSensorY;
     private final float baseLeftZ;
     private final float baseRightZ;
+    private final Map<Integer, SurfaceCache> surfaceCache = new HashMap<>();
 
     public TripodModel(ModelPart root) {
         this.root = root;
@@ -88,6 +94,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             baseLegY[i] = legs[i].yRot;
             baseLegZ[i] = legs[i].zRot;
             baseKneeX[i] = knees[i].xRot;
+            baseKneeY[i] = knees[i].y;
             baseKneeZ[i] = knees[i].zRot;
             baseFootX[i] = feet[i].xRot;
             baseFootY[i] = feet[i].y;
@@ -277,8 +284,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 PartPose.offset(anklePivot[0] - kneePivot[0],
                         anklePivot[1] - kneePivot[1], anklePivot[2] - kneePivot[2]));
 
-        addJointHub(knee, groupName + "_knee_hub", 14, groupName);
-        addJointHub(foot, groupName + "_ankle_hub", 12, groupName);
+        // Broad overlapping bearing collars bridge the split beam ends instead of leaving a thin hinge.
+        addJointHub(knee, groupName + "_knee_hub", 28, groupName);
+        addJointHub(foot, groupName + "_ankle_hub", 24, groupName);
 
         String mainId = mainBeam.get("uuid").getAsString();
         float nearLow = Math.min(proximal, cutOne);
@@ -309,14 +317,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 continue;
             }
 
-            float[] cubeFrom = vector(element, "from", new float[]{0.0F, 0.0F, 0.0F});
-            float[] cubeTo = vector(element, "to", new float[]{1.0F, 1.0F, 1.0F});
-            float center = (cubeFrom[mainAxis] + cubeTo[mainAxis]) * 0.5F;
-            float distanceFromHip = Math.abs(center - proximal);
-            if (distanceFromHip <= Math.abs(cutOne - proximal)) {
+            float[] groupRotation = vector(groupData, "rotation", new float[]{0.0F, 0.0F, 0.0F});
+            float jointY = rotateGroup(kneePivot, groupRotation).y;
+            float ankleY = rotateGroup(anklePivot, groupRotation).y;
+            float centerY = rotateGroup(calculateCubeCenter(element, groupPivot), groupRotation).y;
+            // Assign every cuff, strut and toe by its fully transformed height, not its raw
+            // Blockbench axis. This prevents rotated details from being attached to the wrong half.
+            if (centerY <= jointY) {
                 addCubeSegment(leg, groupName, groupPivot, element,
                         new float[]{0.0F, 0.0F, 0.0F}, "_upper");
-            } else if (distanceFromHip <= Math.abs(cutTwo - proximal)) {
+            } else if (centerY <= ankleY) {
                 addCubeSegment(knee, groupName, groupPivot, element, kneePivot, "_middle");
             } else {
                 addCubeSegment(foot, groupName, groupPivot, element, anklePivot, "_lower");
@@ -392,6 +402,32 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float proximal = fromY <= toY ? fromAxis : toAxis;
         float distal = fromY <= toY ? toAxis : fromAxis;
         return new LegBeamSelection(mainBeam, mainAxis, proximal, distal);
+    }
+
+    private static float[] calculateCubeCenter(JsonObject element, float[] groupPivot) {
+        float[] from = vector(element, "from", new float[]{0.0F, 0.0F, 0.0F});
+        float[] to = vector(element, "to", new float[]{1.0F, 1.0F, 1.0F});
+        float[] origin = vector(element, "origin", groupPivot);
+        float[] rotation = vector(element, "rotation", new float[]{0.0F, 0.0F, 0.0F});
+        float centerX = (from[0] + to[0]) * 0.5F;
+        float centerY = (from[1] + to[1]) * 0.5F;
+        float centerZ = (from[2] + to[2]) * 0.5F;
+
+        Vector3f local = new Vector3f(
+                (centerX - origin[0]) * MODEL_SCALE,
+                (origin[1] - centerY) * MODEL_SCALE,
+                (centerZ - origin[2]) * MODEL_SCALE);
+        Quaternionf cubeRotation = new Quaternionf().rotationZYX(
+                -rotation[2] * Mth.DEG_TO_RAD,
+                rotation[1] * Mth.DEG_TO_RAD,
+                -rotation[0] * Mth.DEG_TO_RAD);
+        cubeRotation.transform(local);
+
+        return new float[]{
+                (origin[0] - groupPivot[0]) * MODEL_SCALE + local.x,
+                (groupPivot[1] - origin[1]) * MODEL_SCALE + local.y,
+                (origin[2] - groupPivot[2]) * MODEL_SCALE + local.z
+        };
     }
 
     private static Vector3f rotateGroup(float[] modelOffset, float[] rotation) {
@@ -518,25 +554,139 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         return rotateGroup(modelOffset, rotation).y;
     }
 
-    private static float sampleFootTerrain(TripodEntity entity, int legIndex) {
-        // Match the model renderer's 180° - bodyYaw rotation, then sample directly under this foot pad.
+    private static final class SurfaceCache {
+        private long tickBucket = Long.MIN_VALUE;
+        private final float[] heightDelta = new float[6];
+        private final float[] localOffsetX = new float[6];
+        private final float[] localOffsetZ = new float[6];
+    }
+
+    private static final class SurfaceContact {
+        private final float heightDelta;
+        private final float localOffsetX;
+        private final float localOffsetZ;
+
+        private SurfaceContact(float heightDelta, float localOffsetX, float localOffsetZ) {
+            this.heightDelta = heightDelta;
+            this.localOffsetX = localOffsetX;
+            this.localOffsetZ = localOffsetZ;
+        }
+    }
+
+    private SurfaceCache getSurfaceCache(TripodEntity entity) {
+        long bucket = entity.tickCount / 3L;
+        SurfaceCache cache = surfaceCache.computeIfAbsent(entity.getId(), ignored -> new SurfaceCache());
+        if (cache.tickBucket == bucket) {
+            return cache;
+        }
+
+        for (int i = 0; i < legs.length; i++) {
+            SurfaceContact contact = findFootSurface(entity, i);
+            cache.heightDelta[i] = contact.heightDelta;
+            cache.localOffsetX[i] = contact.localOffsetX;
+            cache.localOffsetZ[i] = contact.localOffsetZ;
+        }
+        cache.tickBucket = bucket;
+
+        // A renderer instance is shared by entities; keep the cache bounded in crowded test worlds.
+        if (surfaceCache.size() > 32) {
+            surfaceCache.entrySet().removeIf(entry -> entry.getKey() != entity.getId()
+                    && entity.tickCount - (int) (entry.getValue().tickBucket * 3L) > 100);
+        }
+        return cache;
+    }
+
+    private static SurfaceContact findFootSurface(TripodEntity entity, int legIndex) {
+        // Transform the actual Blockbench sole center into world space.
         float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(renderYaw);
         float sin = Mth.sin(renderYaw);
-        float localX = FOOT_LOCAL_X[legIndex];
-        float localZ = FOOT_LOCAL_Z[legIndex];
-        double worldX = entity.getX() + cos * localX + sin * localZ;
-        double worldZ = entity.getZ() - sin * localX + cos * localZ;
-        int blockX = Mth.floor(worldX);
-        int blockZ = Mth.floor(worldZ);
-        BlockPos samplePos = new BlockPos(blockX, Mth.floor(entity.getY()), blockZ);
-        if (!entity.level().hasChunkAt(samplePos)) {
-            return 0.0F;
+        double footX = entity.getX() + cos * FOOT_LOCAL_X[legIndex] + sin * FOOT_LOCAL_Z[legIndex];
+        double footZ = entity.getZ() - sin * FOOT_LOCAL_X[legIndex] + cos * FOOT_LOCAL_Z[legIndex];
+        double entityY = entity.getY();
+
+        double bestGroundScore = Double.MAX_VALUE;
+        double bestGroundY = entityY;
+        double bestGroundX = footX;
+        double bestGroundZ = footZ;
+        double bestTreeScore = Double.MAX_VALUE;
+        double bestTreeY = entityY;
+        double bestTreeX = footX;
+        double bestTreeZ = footZ;
+
+        int baseX = Mth.floor(footX);
+        int baseY = Mth.floor(entityY);
+        int baseZ = Mth.floor(footZ);
+
+        // Query actual collision tops in a compact 3×3×11 volume. This works on uneven ground,
+        // logs and leaf blocks; Heightmap alone misses raised branches and narrow tree surfaces.
+        for (int dy = -2; dy <= 8; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockPos pos = new BlockPos(baseX + dx, baseY + dy, baseZ + dz);
+                    if (!entity.level().hasChunkAt(pos)) {
+                        continue;
+                    }
+                    BlockState state = entity.level().getBlockState(pos);
+                    VoxelShape shape = state.getCollisionShape(entity.level(), pos);
+                    if (shape.isEmpty()) {
+                        continue;
+                    }
+
+                    AABB bounds = shape.bounds();
+                    double surfaceY = pos.getY() + bounds.maxY;
+                    double deltaY = surfaceY - entityY;
+                    if (deltaY < -2.5D || deltaY > 7.5D || bounds.maxY <= 0.02D) {
+                        continue;
+                    }
+
+                    double surfaceX = pos.getX() + Math.max(bounds.minX,
+                            Math.min(bounds.maxX, footX - pos.getX()));
+                    double surfaceZ = pos.getZ() + Math.max(bounds.minZ,
+                            Math.min(bounds.maxZ, footZ - pos.getZ()));
+                    double dxWorld = surfaceX - footX;
+                    double dzWorld = surfaceZ - footZ;
+                    double horizontalSqr = dxWorld * dxWorld + dzWorld * dzWorld;
+                    if (horizontalSqr > 0.72D * 0.72D) {
+                        continue;
+                    }
+
+                    boolean treeSurface = state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES);
+                    if (treeSurface && deltaY > 0.35D) {
+                        // When a trunk or branch is directly under a foot, prefer its highest
+                        // reachable support top so the leg visibly climbs onto the tree.
+                        double score = horizontalSqr * 2.0D + (7.5D - deltaY) * 0.018D;
+                        if (score < bestTreeScore) {
+                            bestTreeScore = score;
+                            bestTreeY = surfaceY;
+                            bestTreeX = surfaceX;
+                            bestTreeZ = surfaceZ;
+                        }
+                    } else {
+                        double score = horizontalSqr * 2.0D + Math.abs(deltaY) * 0.42D;
+                        if (score < bestGroundScore) {
+                            bestGroundScore = score;
+                            bestGroundY = surfaceY;
+                            bestGroundX = surfaceX;
+                            bestGroundZ = surfaceZ;
+                        }
+                    }
+                }
+            }
         }
 
-        int surfaceY = entity.level().getHeight(
-                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
-        return Mth.clamp(surfaceY - (float) entity.getY(), -3.0F, 3.0F);
+        boolean foundTree = bestTreeScore < Double.MAX_VALUE;
+        double chosenY = foundTree ? bestTreeY : bestGroundY;
+        double chosenX = foundTree ? bestTreeX : bestGroundX;
+        double chosenZ = foundTree ? bestTreeZ : bestGroundZ;
+        double deltaX = chosenX - footX;
+        double deltaZ = chosenZ - footZ;
+
+        // Convert the selected world-space contact back into the model's yaw-relative axes.
+        float localX = (float) Mth.clamp(cos * deltaX - sin * deltaZ, -0.65D, 0.65D);
+        float localZ = (float) Mth.clamp(sin * deltaX + cos * deltaZ, -0.65D, 0.65D);
+        return new SurfaceContact((float) Mth.clamp(chosenY - entityY, -2.5D, 7.5D),
+                localX, localZ);
     }
 
     @Override
@@ -626,30 +776,39 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 support = 0.0F;
             }
 
-            float terrainDelta = sampleFootTerrain(entity, i);
+            SurfaceCache contacts = getSurfaceCache(entity);
+            float terrainDelta = contacts.heightDelta[i];
             float contactWeight = 1.0F - walk * lift;
             float idleProbe = (1.0F - walk) * Math.max(0.0F,
                     Mth.sin(ageInTicks * 0.021F + i * 1.85F)) * 0.020F;
 
             // The recentered hip is now at the real proximal end of the metallic strut.
             // Swing is angular at the hip; knee flexion is delayed until the recovery phase.
-            float hipSwing = stride * 0.66F * walk + idleProbe * 0.45F;
+            float climbBlend = smoothStep((terrainDelta - 0.30F) / 5.7F);
+            // Tree and raised-branch contacts fold the leg at the hip and knee instead of
+            // stretching a single lower segment into a visibly detached foot.
+            float hipClimb = climbBlend * 0.42F;
+            float hipSwing = stride * 0.66F * walk + idleProbe * 0.45F - hipClimb;
             legs[i].xRot = baseLegX[i] + hipSwing;
             legs[i].yRot = baseLegY[i] + LEG_SIDE_SIGN[i] * (0.020F + lift * 0.030F);
             legs[i].zRot = baseLegZ[i] + LEG_SIDE_SIGN[i] * (0.022F + (1.0F - support) * 0.020F);
 
-            float terrainFlex = Mth.clamp(terrainDelta * 0.026F, -0.12F, 0.12F) * contactWeight;
-            float kneeFlex = walk * (lift * 0.56F + touchdown * 0.055F)
-                    + terrainFlex + idleProbe * 0.25F;
-            float kneeSide = walk * lift * 0.060F + terrainDelta * 0.008F * contactWeight;
+            float terrainFlex = Mth.clamp(terrainDelta * 0.020F, -0.10F, 0.13F) * contactWeight;
+            float kneeFlex = walk * (lift * 0.66F + touchdown * 0.060F)
+                    + terrainFlex + climbBlend * 0.82F + idleProbe * 0.25F;
+            float kneeSide = walk * lift * 0.060F + terrainDelta * 0.006F * contactWeight;
 
             knees[i].xRot = baseKneeX[i] + kneeFlex;
+            // Split the remaining height correction over both moving joints.
+            knees[i].y = baseKneeY[i] - terrainDelta * 1.0F * contactWeight;
             knees[i].zRot = baseKneeZ[i] + LEG_SIDE_SIGN[i] * kneeSide;
 
-            // Counter-rotate the ankle against hip + knee so the foot does not point backward in mid-step.
-            feet[i].xRot = baseFootX[i] - (hipSwing + kneeFlex) * 0.88F;
+            // The ankle counters both moving joints and keeps the foot pad close to horizontal.
+            feet[i].xRot = baseFootX[i] - (hipSwing + kneeFlex) * 0.94F;
             feet[i].zRot = baseFootZ[i] - LEG_SIDE_SIGN[i] * kneeSide * 0.70F;
-            feet[i].y = baseFootY[i] - terrainDelta * 16.0F * contactWeight;
+            feet[i].x = baseFootX[i] + contacts.localOffsetX[i] * 16.0F * contactWeight;
+            feet[i].y = baseFootY[i] - terrainDelta * 5.7F * contactWeight;
+            feet[i].z = baseFootZ[i] + contacts.localOffsetZ[i] * 16.0F * contactWeight;
         }
     }
 }

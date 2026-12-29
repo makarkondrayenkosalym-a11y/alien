@@ -10,7 +10,7 @@ import sys
 import numpy as np
 import soundfile as sf
 
-SR = 22050
+SR = 44100
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "build/generated/alienResources/assets/alien/sounds")
 OUT.mkdir(parents=True, exist_ok=True)
 rng = np.random.default_rng(20261229)
@@ -29,14 +29,14 @@ def normalize(x, peak=0.88):
     return (x / maximum * peak).astype(np.float32)
 
 
-def write_ogg(name, samples):
+def write_ogg(name, samples, peak=0.92):
     wav = OUT / (name + ".wav")
     ogg = OUT / (name + ".ogg")
-    sf.write(str(wav), normalize(samples), SR, subtype="PCM_16")
+    sf.write(str(wav), normalize(samples, peak), SR, subtype="PCM_16")
     subprocess.run([
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-i", str(wav), "-ac", "1", "-ar", "22050",
-        "-c:a", "libvorbis", "-q:a", "1", str(ogg)
+        "-i", str(wav), "-ac", "1", "-ar", str(SR),
+        "-c:a", "libvorbis", "-q:a", "4", str(ogg)
     ], check=True)
     wav.unlink(missing_ok=True)
     print(f"Generated {ogg.name}: {ogg.stat().st_size} bytes")
@@ -63,21 +63,57 @@ for delay, gain in [(0.19, 0.26), (0.37, 0.16), (0.61, 0.10), (0.93, 0.055)]:
     horn[offset:] += base[:-offset] * env[:-offset] * gain
 write_ogg("tripod_horn", horn * 0.8)
 
-# Footfall: low piston impact, steel plate ring and short pneumatic exhaust.
-dur = 0.82
+# Heavy footfall: a deep ground-shock, compressed steel plate and long mechanical rumble.
+# Entirely original synthesis; no film or game recording is sampled.
+dur = 1.95
 t = np.arange(int(SR * dur), dtype=np.float64) / SR
-impact = np.exp(-t * 7.5)
-pitch = 70.0 - 24.0 * np.clip(t / 0.55, 0.0, 1.0)
+impact_env = np.exp(-t * 2.35)
+pitch = 39.0 - 16.0 * (1.0 - np.exp(-t * 1.8)) + 0.55 * np.sin(2.0 * np.pi * 0.72 * t)
 phase = 2.0 * np.pi * np.cumsum(pitch) / SR
-low = np.sin(phase) * impact
-clang = (np.sin(2.0 * np.pi * 415 * t) * np.exp(-t * 5.2) * 0.55
-         + np.sin(2.0 * np.pi * 690 * t + 0.2) * np.exp(-t * 7.0) * 0.36
-         + np.sin(2.0 * np.pi * 1140 * t + 0.7) * np.exp(-t * 9.5) * 0.20
-         + np.sin(2.0 * np.pi * 1760 * t + 0.1) * np.exp(-t * 14.0) * 0.09)
-white = rng.normal(0.0, 1.0, len(t))
-strike = white * np.exp(-t * 48.0) * 0.10
-hiss = rng.normal(0.0, 1.0, len(t)) * np.exp(-np.maximum(t - 0.18, 0.0) * 12.0) * (t > 0.18) * 0.035
-write_ogg("tripod_step", low * 0.85 + clang * 0.7 + strike + hiss)
+
+# Sub-bass pressure wave plus audible upper harmonics so the hit still reads on ordinary speakers.
+sub = (0.78 * np.sin(phase)
+       + 0.34 * np.sin(phase * 1.49 + 0.22)
+       + 0.20 * np.sin(phase * 2.03 + 0.61)
+       + 0.12 * np.sin(phase * 2.97 + 1.02)) * impact_env
+
+body = np.zeros_like(t)
+for freq, amp, decay, detune in [
+        (54.0, 0.48, 3.6, -0.8), (76.0, 0.30, 4.8, 0.5),
+        (112.0, 0.22, 6.3, -1.4), (158.0, 0.14, 7.8, 1.2)]:
+    body += amp * np.sin(2.0 * np.pi * (freq + detune) * t + 0.25) * np.exp(-t * decay)
+
+# Initial ground impact: a short broadband crack layered over a low, filtered thump.
+noise = rng.normal(0.0, 1.0, len(t))
+short_noise = noise * np.exp(-t * 52.0)
+kernel = np.ones(72, dtype=np.float64) / 72.0
+low_noise = np.convolve(short_noise, kernel, mode="same")
+crack = short_noise * 0.11 + low_noise * 1.9
+
+# Massive steel resonances decay at different rates; the detuned modes create a heavy hollow clang.
+steel = np.zeros_like(t)
+for freq, amp, decay, phase_offset in [
+        (92.0, 0.24, 4.4, 0.2), (184.0, 0.33, 5.0, 1.1),
+        (276.0, 0.26, 6.2, 0.4), (418.0, 0.21, 7.7, 2.0),
+        (635.0, 0.13, 9.0, 0.7), (915.0, 0.08, 11.0, 1.8),
+        (1370.0, 0.045, 15.0, 0.1)]:
+    steel += amp * np.sin(2.0 * np.pi * freq * t + phase_offset) * np.exp(-t * decay)
+
+# A second smaller rebound and a long low-frequency tail make the footfall feel enormous.
+rebound = np.zeros_like(t)
+for delay, gain, rebound_pitch in [(0.16, 0.30, 34.0), (0.38, 0.18, 30.0), (0.67, 0.10, 26.0)]:
+    start = int(delay * SR)
+    tail = t[start:] - delay
+    rebound[start:] += gain * (
+        np.sin(2.0 * np.pi * rebound_pitch * tail)
+        + 0.32 * np.sin(2.0 * np.pi * (rebound_pitch * 2.2) * tail + 0.5)
+    ) * np.exp(-tail * 5.2)
+
+air = rng.normal(0.0, 1.0, len(t)) * np.exp(-np.maximum(t - 0.12, 0.0) * 7.0) * (t > 0.12)
+air = np.convolve(air, np.ones(180) / 180.0, mode="same") * 0.42
+step = sub * 0.95 + body * 0.86 + crack * 0.55 + steel * 0.92 + rebound + air
+step = np.tanh(step * 1.55)
+write_ogg("tripod_step", step, peak=0.98)
 
 # Probe servo: piston extension, strained motor sweep, then a short locking clack.
 dur = 1.15

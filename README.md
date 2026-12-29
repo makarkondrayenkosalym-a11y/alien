@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.2.7
+**Version:** 1.2.8
 
 ## Game setup
 - Minecraft 1.20.1
@@ -8,7 +8,7 @@
 - Java 17
 - Spawn command: \`/summon alien:tripod\`
 - The entity inherits from Minecraft's \`IronGolem\` class and uses \`MobCategory.MISC\`.
-- Visual model scale: 8.4×. The collision core remains 2.2 blocks wide and 34 blocks tall.
+- Visual model scale: 9.0×. The collision core remains 2.2 blocks wide and 36.5 blocks tall.
 
 ## Articulated movement
 - Every one of the six legs has a three-part hierarchy: upper strut, moving knee section and lower foot section.
@@ -18,8 +18,8 @@
 - Knee and ankle rotate in opposition during lift-off and landing. Small mechanical hubs cover the new hinge points.
 - The gait now uses an alternating three-leg support pattern (left-front/right-middle/left-rear, then the opposite trio), a near-linear planted sweep, an eased lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
 - Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis shifts its pitch and roll subtly toward the currently planted support triangle instead of bouncing like a horse.
-- While rendering, each foot samples the surface height below its own contact point. Coordinates are measured from the actual six sole centers in the uploaded Blockbench model. The lower segment adjusts vertically to follow steps and uneven ground; the ankle counter-rotates to keep the foot closer to level.
-- This is a jointed procedural gait with per-foot terrain adaptation, not full collision-driven physical IK. Minecraft navigation still chooses the entity's route.
+- While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 7.5 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
+- The visible feet use collision-surface adaptation and jointed procedural motion; it is not a full body-climbing pathfinder. Minecraft navigation still chooses the entity's route, so the body does not yet autonomously traverse whole tree canopies.
 
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
@@ -32,11 +32,11 @@
 - The six legs gain procedural knee and ankle bones at build time; all other model geometry and material atlas generation remain in place.
 
 ## Mechanical sounds
-- Original long-range horn, heavy metallic steps, servo movement, metallic impact and shutdown sounds are generated during the build.
+- Original sound design is generated during the build. The step now layers a deep sub-bass ground shock, a low steel-body resonance, several metallic plate modes, a short initial crack and a long mechanical rumble. Step playback is louder and lower-pitched; no copyrighted film recording is included.
 
 ## Visceral compatibility
 - The entity inherits from \`IronGolem\` so material systems can identify it as a golem, but the entity remains corpse/ragdoll enabled.
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.2.7\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.2.8\`.

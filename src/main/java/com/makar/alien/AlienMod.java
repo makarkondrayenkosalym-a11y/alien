@@ -46,7 +46,7 @@ public final class AlienMod {
     // The visible legs span widely, but the collision core is intentionally narrow so players can approach and pass between them.
     public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
             () -> EntityType.Builder.<TripodEntity>of(TripodEntity::new, MobCategory.MISC)
-                    .sized(2.2F, 34.0F)
+                    .sized(2.2F, 36.5F)
                     .clientTrackingRange(32)
                     .updateInterval(2)
                     .build("tripod"));
