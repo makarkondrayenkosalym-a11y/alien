@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.4.1
+**Version:** 1.4.2
 
 ## Game setup
 - Minecraft 1.20.1
@@ -32,6 +32,11 @@
 - The contact patch clears only small vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines). It does not break the supporting block, logs, leaves, stone, buildings or block entities.
 - Nearby pushable living entities feel a short, non-damaging ground jolt when a foot lands. The effect falls off with distance and does not apply direct damage.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
+
+## Independent sensor tracking and heavy turning
+- The upper sensor now tracks the selected player or nearby point independently from the chassis heading; the body no longer forces the head back to its own yaw every movement tick.
+- Sensor pitch travel is widened to follow targets at ground level from the elevated tower.
+- Chassis yaw is limited to 1.45 degrees per tick so a colossal walker turns deliberately rather than snapping like a small mob.
 
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
