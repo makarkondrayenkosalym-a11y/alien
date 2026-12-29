@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.2.9
+**Version:** 1.3.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -8,7 +8,7 @@
 - Java 17
 - Spawn command: \`/summon alien:tripod\`
 - The entity inherits from Minecraft's \`IronGolem\` class and uses \`MobCategory.MISC\`.
-- Visual model scale: 9.0×. The collision core remains 2.2 blocks wide and 36.5 blocks tall.
+- Visual model scale: 9.0×. The rendered walker is roughly 36 blocks tall, but its physical service chassis is deliberately compact (2.2 blocks wide × 3.6 high) so the legs and body can pass through forest canopies instead of colliding with leaves at every height.
 
 ## Articulated movement
 - Every one of the six legs has a three-part hierarchy: upper strut, moving knee section and lower foot section.
@@ -19,9 +19,11 @@
 - The gait now uses an alternating three-leg support pattern (left-front/right-middle/left-rear, then the opposite trio), a near-linear planted sweep, an eased lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
 - Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis shifts its pitch and roll subtly toward the currently planted support triangle instead of bouncing like a horse.
 - While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 7.5 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
-- The six surface contacts are sampled every three game ticks and smoothly interpolated on render frames. Raised tree surfaces are scored by reachability and height so the nearest plausible branch wins instead of the highest leaf layer.
-- The chassis makes small pitch/roll corrections from the three planted foot heights, allowing it to lean with a sloped ridge or uneven supports. The planted phase is longer and the stride is slower and shorter for a heavier, more deliberate walk.
-- Ground navigation can step up to 1.75 blocks to clear roots and ordinary ledges. This helps on rough terrain but is not a full body-climbing pathfinder: Minecraft navigation still chooses the route, so the body does not yet autonomously traverse whole tree canopies.
+- A dedicated 3D surface graph searches loaded block collision tops, including ordinary terrain, logs and leaves. The pathfinder can link connected surfaces with rises up to 7 blocks and drops up to 6 blocks; it prefers safe clearances for the compact chassis and does not load new chunks.
+- Locomotion is driven by six persistent world-space foot anchors. The active tripod support group holds its planted feet while the chassis advances; the other three legs lift, reach forward, sample a real collision top and lock onto it before the support group swaps.
+- The body position is calculated from the planted support triangle rather than being moved by vanilla ground navigation. It follows the height of the supports gradually, allowing actual traversal up connected trunks/branches and down onto lower surfaces when a reachable top exists.
+- Client animation uses matching world-space foot anchors: a planted sole stays fixed while the body passes over it, then swings to the next sampled surface with a clearance arc. The foot pad tracks the contact point instead of skating across the ground.
+- The visible legs and compact collision chassis can pass through leaf volumes. This is a surface-top climber, not a magnetic wall crawler: it does not yet walk upside-down or cling to arbitrary vertical faces, and gaps wider than a leg's reach still require a route around.
 
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
@@ -41,4 +43,4 @@
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.2.9\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.3.0\`.
