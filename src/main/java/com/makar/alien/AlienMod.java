@@ -28,10 +28,11 @@ public final class AlienMod {
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
 
+    // The doubled six-leg rig is about 19 blocks high and just under 7 blocks wide.
     public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
             () -> EntityType.Builder.<TripodEntity>of(TripodEntity::new, MobCategory.MONSTER)
-                    .sized(6.6F, 10.6F)
-                    .clientTrackingRange(16)
+                    .sized(7.2F, 19.5F)
+                    .clientTrackingRange(32)
                     .updateInterval(2)
                     .build("tripod"));
 
