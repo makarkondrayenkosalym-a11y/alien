@@ -1,6 +1,6 @@
-# Alien Hexapod Stalker — Forge 1.20.1
+# Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 1.7.0
+**Version:** 1.8.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -31,7 +31,7 @@
 ## Foot-to-world interaction
 - Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
 - The contact patch clears only small vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines). It does not break the supporting block, logs, leaves, stone, buildings or block entities.
-- Nearby pushable living entities feel a short, non-damaging ground jolt when a foot lands. The effect falls off with distance and does not apply direct damage.
+- A planted foot now delivers real stomp damage (18 at the center, falling to 13 near the edge) and a stronger radial knockback to living entities caught within 2.85 blocks. The strike is synchronized to the server's real foot-plant event.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
 ## Multi-joint cinematic leg rig
@@ -61,7 +61,7 @@
 - Each foot stays planted for 78% of the gait cycle; the three active phases are spaced 120 degrees apart, so the swing windows never overlap.
 - The complete planted sweep spans 19 blocks, with each foot reaching up to 9.5 blocks ahead before it plants; the foot lifts through a 3.25-block recovery arc.
 - Horizontal body movement is resolved mostly along the walker's facing direction, with only a small lateral correction for uneven terrain. This removes sideways support-centroid drift instead of allowing the chassis to skate across the ground.
-- The upper body transfers its weight toward the two grounded legs, settles with a footfall pulse, and follows with a delayed buoyant sway inspired by the film's floating, ballet-like movement.
+- The chassis leans toward the measured two-foot support centroid, compresses on each landing and rebounds only slightly. Broad aquatic sway was removed so the machine reads as a heavy engine walking from one planted leg to the next.
 - Server support calculations use the two remaining planted world-space feet when solving the next body position and the next landing target.
 - The adaptive 1.58× pursuit cadence remains: distant pursuit speeds up the one-by-one wave, close approach slows it, and sharp turns reduce cadence.
 - Client animation, collision-surface sampling and server gait share the same three active legs, 120-degree phase offsets and 78% stance interval.
@@ -83,4 +83,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.7.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.8.0\`.

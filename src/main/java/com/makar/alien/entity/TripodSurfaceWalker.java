@@ -226,7 +226,7 @@ public final class TripodSurfaceWalker {
 
         // This path is used when the surface graph has no route. It may still walk
         // across ordinary supported ground, but it must not slide the entity directly.
-        double probeDistance = Math.min(0.13D * getGaitSpeedMultiplier(), Math.sqrt(distanceSqr));
+        double probeDistance = Math.min(0.15D * getGaitSpeedMultiplier(), Math.sqrt(distanceSqr));
         double probeX = current.x + heading.x * probeDistance;
         double probeZ = current.z + heading.z * probeDistance;
         SurfaceNode support = nearestSurface(Mth.floor(probeX), Mth.floor(probeZ), current.y);
@@ -243,7 +243,7 @@ public final class TripodSurfaceWalker {
             return false;
         }
 
-        // Advance the same authoritative sequential six-leg phase used by the normal route.
+        // Advance the same authoritative sequential three-leg phase used by the normal route.
         // World-space planted feet, not the player vector, determine the chassis displacement.
         gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
         updateFootCycle(support.y());
@@ -256,7 +256,7 @@ public final class TripodSurfaceWalker {
 
         double dy = supportedBody.y - current.y;
         Vec3 horizontalStep = calculateForwardStep(
-                current, supportedBody, 0.105D * getGaitSpeedMultiplier());
+                current, supportedBody, 0.135D * getGaitSpeedMultiplier());
         double moveY = Mth.clamp(dy * 0.22D, -0.055D, 0.075D);
         Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
 
@@ -420,7 +420,7 @@ public final class TripodSurfaceWalker {
         double forwardDelta = dx * forwardX + dz * forwardZ;
         double lateralDelta = dx * rightX + dz * rightZ;
 
-        double forwardStep = Mth.clamp(forwardDelta * 0.34D, 0.0D, forwardLimit);
+        double forwardStep = Mth.clamp(forwardDelta * 0.44D, 0.0D, forwardLimit);
         double lateralLimit = Math.min(0.025D, forwardLimit * 0.16D);
         double lateralStep = Mth.clamp(lateralDelta * 0.18D, -lateralLimit, lateralLimit);
         return new Vec3(

@@ -629,11 +629,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private final float[] surfaceSlopeZ = new float[TripodSurfaceWalker.LEG_COUNT];
         private final float[] targetSlopeX = new float[TripodSurfaceWalker.LEG_COUNT];
         private final float[] targetSlopeZ = new float[TripodSurfaceWalker.LEG_COUNT];
-        private final Vec3[] footAnchors = new Vec3[6];
-        private final Vec3[] swingStarts = new Vec3[6];
-        private final Vec3[] swingTargets = new Vec3[6];
-        private final boolean[] anchorInitialized = new boolean[6];
-        private final boolean[] swinging = new boolean[6];
+        private final Vec3[] footAnchors = new Vec3[TripodSurfaceWalker.LEG_COUNT];
+        private final Vec3[] swingStarts = new Vec3[TripodSurfaceWalker.LEG_COUNT];
+        private final Vec3[] swingTargets = new Vec3[TripodSurfaceWalker.LEG_COUNT];
+        private final boolean[] anchorInitialized = new boolean[TripodSurfaceWalker.LEG_COUNT];
+        private final boolean[] swinging = new boolean[TripodSurfaceWalker.LEG_COUNT];
         private double lastEntityX;
         private double lastEntityY;
         private double lastEntityZ;
@@ -1267,7 +1267,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float supportLeanZ = supportCount > 0.0F ? supportZ / supportCount : 0.0F;
         // With only two feet carrying the chassis, exaggerate the slow transfer of mass
         // toward their support line, then let the upper body catch up a fraction later.
-        float supportLeanX = Mth.lerp(0.24F, measuredSupportX, -Mth.sin(cycle * 1.5F) * 0.62F);
+        // Lean follows the actual two-foot support centroid; a small delayed impulse adds weight,
+        // rather than the old broad oscillation that made the chassis look like it was floating.
+        float supportLeanX = measuredSupportX * 0.86F + Mth.sin(cycle * 3.0F - 0.55F) * 0.10F;
         float meanSupportHeight = supportCount > 0.0F ? supportHeight / supportCount : 0.0F;
         float terrainVarianceX = supportCount > 1.0F
                 ? supportXX - supportX * supportX / supportCount : 1.0F;
@@ -1286,12 +1288,13 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         // Shift the complete chassis toward the loaded tripod and roll it over that support.
         // The planted-foot IK below compensates for this transform, keeping soles on the ground.
-        assembly.x = supportLeanX * Mth.lerp(fastBlend, 3.75F, 4.70F) * walk;
-        assembly.y = ROOT_Y + idle * 0.14F + liftBob * Mth.lerp(fastBlend, 1.20F, 1.48F) * walk
-                - footfallImpact * Mth.lerp(fastBlend, 0.90F, 1.20F) * walk
-                - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.24F;
-        // A delayed fore/aft sway gives the upper machine a buoyant, almost aquatic follow-through.
-        assembly.z = (strideRock * 2.20F + Mth.sin(cycle * 0.5F - 0.8F) * 0.85F) * walk;
+        assembly.x = supportLeanX * Mth.lerp(fastBlend, 4.80F, 5.60F) * walk;
+        // The chassis compresses on foot contact and only rebounds a little while a leg recovers.
+        assembly.y = ROOT_Y + idle * 0.05F + liftBob * Mth.lerp(fastBlend, 0.62F, 0.78F) * walk
+                - footfallImpact * Mth.lerp(fastBlend, 1.55F, 1.90F) * walk
+                - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.30F;
+        // Keep fore/aft travel tied to each landing instead of a continuous floating sway.
+        assembly.z = (strideRock * 0.42F - footfallImpact * 0.48F) * walk;
         assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.060F, 0.078F) * walk
                 + Mth.clamp(-supportLeanZ * 0.004F, -0.018F, 0.018F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)

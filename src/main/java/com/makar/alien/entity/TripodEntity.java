@@ -32,8 +32,8 @@ import net.minecraft.world.phys.Vec3;
 import java.util.EnumSet;
 
 /**
- * Giant mechanical walker. It inherits IronGolem so material systems can classify it as a golem.
- * It wanders through loaded terrain and stalks nearby players without attacking them.
+ * Giant mechanical tripod. It inherits IronGolem for combat-mod compatibility and uses planted-foot
+ * impacts to strike entities caught beneath its advancing legs.
  */
 public final class TripodEntity extends IronGolem {
     private static final double PLAYER_SEARCH_RANGE = 192.0D;
@@ -199,16 +199,17 @@ public final class TripodEntity extends IronGolem {
 
     private void sendFootfallShockwave(BlockPos pos) {
         Vec3 impactCenter = new Vec3(pos.getX() + 0.5D, pos.getY() + 0.15D, pos.getZ() + 0.5D);
-        AABB affectedArea = new AABB(pos).inflate(1.75D, 0.9D, 1.75D);
+        final double impactRadius = 2.85D;
+        AABB affectedArea = new AABB(pos).inflate(impactRadius, 1.35D, impactRadius);
 
         for (LivingEntity nearby : this.level().getEntitiesOfClass(
                 LivingEntity.class, affectedArea,
-                candidate -> candidate != this && candidate.isAlive()
-                        && candidate.isPushable() && !candidate.isSpectator())) {
+                candidate -> candidate != this && candidate.isAlive() && !candidate.isSpectator())) {
             double dx = nearby.getX() - impactCenter.x;
             double dz = nearby.getZ() - impactCenter.z;
             double distanceSqr = dx * dx + dz * dz;
-            if (distanceSqr > 1.75D * 1.75D) {
+            if (distanceSqr > impactRadius * impactRadius
+                    || Math.abs(nearby.getY() - impactCenter.y) > 2.35D) {
                 continue;
             }
 
@@ -219,8 +220,15 @@ public final class TripodEntity extends IronGolem {
             }
 
             double distance = Math.sqrt(distanceSqr);
-            double strength = (1.0D - distance / 1.75D) * 0.38D;
-            nearby.push(dx / distance * strength, 0.08D * strength, dz / distance * strength);
+            // A planted leg is a true physical attack, not just a cosmetic push.
+            // The damage falls off toward the edge of the contact shockwave.
+            float stompDamage = (float) (18.0D - 5.0D * (distance / impactRadius));
+            nearby.hurt(this.damageSources().mobAttack(this), stompDamage);
+
+            double strength = (1.0D - distance / impactRadius) * 0.72D;
+            if (nearby.isPushable()) {
+                nearby.push(dx / distance * strength, 0.16D * strength, dz / distance * strength);
+            }
         }
     }
 
