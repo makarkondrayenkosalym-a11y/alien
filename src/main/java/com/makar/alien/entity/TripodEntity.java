@@ -35,8 +35,8 @@ import java.util.EnumSet;
  * It wanders through loaded terrain and stalks nearby players without attacking them.
  */
 public final class TripodEntity extends IronGolem {
-    private static final double PLAYER_SEARCH_RANGE = 144.0D;
-    private static final double STOP_DISTANCE = 13.0D;
+    private static final double PLAYER_SEARCH_RANGE = 192.0D;
+    private static final double STOP_DISTANCE = 7.5D;
     private static final double STOP_DISTANCE_SQR = STOP_DISTANCE * STOP_DISTANCE;
     private static final EntityDataAccessor<Float> DATA_GAIT_PHASE =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
@@ -79,7 +79,7 @@ public final class TripodEntity extends IronGolem {
                 .add(Attributes.MOVEMENT_SPEED, 0.18D)
                 .add(Attributes.ATTACK_DAMAGE, 30.0D)
                 .add(Attributes.ARMOR, 22.0D)
-                .add(Attributes.FOLLOW_RANGE, 160.0D)
+                .add(Attributes.FOLLOW_RANGE, 192.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
                 // Forge 1.20.1 reads this attribute in LivingEntity.travel; custom mobs must declare it.
                 .add(ForgeMod.ENTITY_GRAVITY.get(), 0.08D);
@@ -278,16 +278,24 @@ public final class TripodEntity extends IronGolem {
             if (this.repathDelay-- > 0) {
                 return;
             }
-            this.repathDelay = 12;
+            this.repathDelay = 6;
 
-            // Stalk from behind rather than trying to stand directly inside the player.
-            Vec3 look = this.target.getLookAngle();
-            Vec3 horizontalLook = new Vec3(look.x, 0.0D, look.z);
-            if (horizontalLook.lengthSqr() > 0.0001D) {
-                horizontalLook = horizontalLook.normalize();
+            // Approach the player's actual position, not the point behind the direction
+            // they happen to be looking. Keep a safe 7.5-block stand-off so the tower
+            // does not try to occupy the player's block space.
+            Vec3 toPlayer = this.target.position().subtract(this.walker.position());
+            Vec3 horizontalToPlayer = new Vec3(toPlayer.x, 0.0D, toPlayer.z);
+            double distanceSqr = horizontalToPlayer.lengthSqr();
+            if (distanceSqr <= STOP_DISTANCE_SQR) {
+                this.walker.clearWalkerDestination();
+                return;
             }
-            Vec3 destination = this.target.position().subtract(horizontalLook.scale(13.0D));
-            this.walker.setWalkerDestination(destination);
+            if (distanceSqr > 0.0001D) {
+                Vec3 approachDirection = horizontalToPlayer.normalize();
+                Vec3 destination = this.target.position().subtract(
+                        approachDirection.scale(STOP_DISTANCE));
+                this.walker.setWalkerDestination(destination);
+            }
         }
 
         @Override
