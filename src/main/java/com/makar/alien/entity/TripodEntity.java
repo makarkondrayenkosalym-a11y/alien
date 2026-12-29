@@ -28,7 +28,7 @@ import java.util.EnumSet;
  */
 public final class TripodEntity extends IronGolem {
     private static final double PLAYER_SEARCH_RANGE = 144.0D;
-    private static final double STOP_DISTANCE = 12.0D;
+    private static final double STOP_DISTANCE = 13.0D;
     private static final double STOP_DISTANCE_SQR = STOP_DISTANCE * STOP_DISTANCE;
     private int hornCooldown = 20 * 18;
     private int stepCounter;
