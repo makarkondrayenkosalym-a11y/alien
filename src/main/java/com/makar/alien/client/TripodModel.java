@@ -61,6 +61,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private final ModelPart rightSide;
     private final ModelPart[] legs = new ModelPart[6];
     private final ModelPart[] knees = new ModelPart[6];
+    private final ModelPart[] midJoints = new ModelPart[6];
     private final ModelPart[] feet = new ModelPart[6];
 
     private final float[] baseLegX = new float[6];
@@ -72,6 +73,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private final float[] baseKneeZ = new float[6];
     private final float[] baseKneePosX = new float[6];
     private final float[] baseKneePosZ = new float[6];
+    private final float[] baseMidX = new float[6];
+    private final float[] baseMidRotY = new float[6];
+    private final float[] baseMidY = new float[6];
+    private final float[] baseMidZ = new float[6];
+    private final float[] baseMidPosX = new float[6];
+    private final float[] baseMidPosZ = new float[6];
     private final float[] baseFootX = new float[6];
     private final float[] baseFootRotY = new float[6];
     private final float[] baseFootY = new float[6];
@@ -97,7 +104,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         for (int i = 0; i < LEG_NAMES.length; i++) {
             legs[i] = skeleton.getChild(LEG_NAMES[i]);
             knees[i] = legs[i].getChild(LEG_NAMES[i] + "_knee");
-            feet[i] = knees[i].getChild(LEG_NAMES[i] + "_foot");
+            midJoints[i] = knees[i].getChild(LEG_NAMES[i] + "_mid_knee");
+            feet[i] = midJoints[i].getChild(LEG_NAMES[i] + "_foot");
 
             baseLegX[i] = legs[i].xRot;
             baseLegY[i] = legs[i].yRot;
@@ -108,6 +116,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             baseKneeZ[i] = knees[i].zRot;
             baseKneePosX[i] = knees[i].x;
             baseKneePosZ[i] = knees[i].z;
+            baseMidX[i] = midJoints[i].xRot;
+            baseMidRotY[i] = midJoints[i].yRot;
+            baseMidY[i] = midJoints[i].y;
+            baseMidZ[i] = midJoints[i].zRot;
+            baseMidPosX[i] = midJoints[i].x;
+            baseMidPosZ[i] = midJoints[i].z;
             baseFootX[i] = feet[i].xRot;
             baseFootRotY[i] = feet[i].yRot;
             baseFootY[i] = feet[i].y;
@@ -288,36 +302,48 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float distal = selection.distal;
         float[] from = vector(mainBeam, "from", new float[]{0.0F, 0.0F, 0.0F});
         float[] to = vector(mainBeam, "to", new float[]{1.0F, 1.0F, 1.0F});
-        float cutOne = Mth.lerp(0.36F, proximal, distal);
-        float cutTwo = Mth.lerp(0.70F, proximal, distal);
+        // Four rigid beam sections create a visibly articulated hip -> knee -> hock -> ankle chain.
+        // The intermediate joint is placed halfway down the central strut so both knees can fold.
+        float cutOne = Mth.lerp(0.30F, proximal, distal);
+        float cutTwo = Mth.lerp(0.50F, proximal, distal);
+        float cutThree = Mth.lerp(0.70F, proximal, distal);
 
         float[] kneePivot = calculateSegmentPivot(mainBeam, groupPivot, mainAxis, cutOne);
-        float[] anklePivot = calculateSegmentPivot(mainBeam, groupPivot, mainAxis, cutTwo);
+        float[] midPivot = calculateSegmentPivot(mainBeam, groupPivot, mainAxis, cutTwo);
+        float[] anklePivot = calculateSegmentPivot(mainBeam, groupPivot, mainAxis, cutThree);
 
         PartDefinition knee = leg.addOrReplaceChild(groupName + "_knee", CubeListBuilder.create(),
                 PartPose.offset(kneePivot[0], kneePivot[1], kneePivot[2]));
-        PartDefinition foot = knee.addOrReplaceChild(groupName + "_foot", CubeListBuilder.create(),
-                PartPose.offset(anklePivot[0] - kneePivot[0],
-                        anklePivot[1] - kneePivot[1], anklePivot[2] - kneePivot[2]));
+        PartDefinition midKnee = knee.addOrReplaceChild(groupName + "_mid_knee", CubeListBuilder.create(),
+                PartPose.offset(midPivot[0] - kneePivot[0],
+                        midPivot[1] - kneePivot[1], midPivot[2] - kneePivot[2]));
+        PartDefinition foot = midKnee.addOrReplaceChild(groupName + "_foot", CubeListBuilder.create(),
+                PartPose.offset(anklePivot[0] - midPivot[0],
+                        anklePivot[1] - midPivot[1], anklePivot[2] - midPivot[2]));
 
-        // Broad overlapping bearing collars bridge the split beam ends instead of leaving a thin hinge.
-        addJointHub(knee, groupName + "_knee_hub", 28, groupName);
+        // Layered bearing collars make all three mechanical hinges readable at the full model scale.
+        addJointHub(knee, groupName + "_knee_hub", 30, groupName);
+        addJointHub(midKnee, groupName + "_hock_hub", 26, groupName);
         addJointHub(foot, groupName + "_ankle_hub", 24, groupName);
 
         String mainId = mainBeam.get("uuid").getAsString();
-        float nearLow = Math.min(proximal, cutOne);
-        float nearHigh = Math.max(proximal, cutOne);
-        float midLow = Math.min(cutOne, cutTwo);
-        float midHigh = Math.max(cutOne, cutTwo);
-        float farLow = Math.min(cutTwo, distal);
-        float farHigh = Math.max(cutTwo, distal);
+        float upperLow = Math.min(proximal, cutOne);
+        float upperHigh = Math.max(proximal, cutOne);
+        float middleUpperLow = Math.min(cutOne, cutTwo);
+        float middleUpperHigh = Math.max(cutOne, cutTwo);
+        float middleLowerLow = Math.min(cutTwo, cutThree);
+        float middleLowerHigh = Math.max(cutTwo, cutThree);
+        float lowerLow = Math.min(cutThree, distal);
+        float lowerHigh = Math.max(cutThree, distal);
 
         addCubeSlice(leg, groupName, groupPivot, mainBeam, mainAxis,
-                nearLow, nearHigh, new float[]{0.0F, 0.0F, 0.0F}, "_upper");
+                upperLow, upperHigh, new float[]{0.0F, 0.0F, 0.0F}, "_upper");
         addCubeSlice(knee, groupName, groupPivot, mainBeam, mainAxis,
-                midLow, midHigh, kneePivot, "_middle");
+                middleUpperLow, middleUpperHigh, kneePivot, "_middle_upper");
+        addCubeSlice(midKnee, groupName, groupPivot, mainBeam, mainAxis,
+                middleLowerLow, middleLowerHigh, midPivot, "_middle_lower");
         addCubeSlice(foot, groupName, groupPivot, mainBeam, mainAxis,
-                farLow, farHigh, anklePivot, "_lower");
+                lowerLow, lowerHigh, anklePivot, "_lower");
 
         for (JsonElement child : node.getAsJsonArray("children")) {
             if (!child.isJsonPrimitive()) {
@@ -335,15 +361,17 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
             float[] groupRotation = vector(groupData, "rotation", new float[]{0.0F, 0.0F, 0.0F});
             float jointY = rotateGroup(kneePivot, groupRotation).y;
+            float midY = rotateGroup(midPivot, groupRotation).y;
             float ankleY = rotateGroup(anklePivot, groupRotation).y;
             float centerY = rotateGroup(calculateCubeCenter(element, groupPivot), groupRotation).y;
-            // Assign every cuff, strut and toe by its fully transformed height, not its raw
-            // Blockbench axis. This prevents rotated details from being attached to the wrong half.
+            // Keep each authored cuff and toe on the correct moving rigid section.
             if (centerY <= jointY) {
                 addCubeSegment(leg, groupName, groupPivot, element,
                         new float[]{0.0F, 0.0F, 0.0F}, "_upper");
+            } else if (centerY <= midY) {
+                addCubeSegment(knee, groupName, groupPivot, element, kneePivot, "_middle_upper");
             } else if (centerY <= ankleY) {
-                addCubeSegment(knee, groupName, groupPivot, element, kneePivot, "_middle");
+                addCubeSegment(midKnee, groupName, groupPivot, element, midPivot, "_middle_lower");
             } else {
                 addCubeSegment(foot, groupName, groupPivot, element, anklePivot, "_lower");
             }
@@ -946,25 +974,32 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         inverseAssemblyRotation.transform(targetInAssembly);
 
         Vector3f hipPosition = new Vector3f(legs[index].x, legs[index].y, legs[index].z);
-        Vector3f targetFromHip = targetInAssembly.sub(hipPosition);
+        Vector3f targetFromHip = new Vector3f(targetInAssembly).sub(hipPosition);
 
         Quaternionf baseHip = new Quaternionf().rotationZYX(
                 baseLegZ[index], baseLegY[index], baseLegX[index]);
         Quaternionf baseKnee = new Quaternionf().rotationZYX(
                 baseKneeZ[index], baseKneeRotY[index], baseKneeX[index]);
+        Quaternionf baseMid = new Quaternionf().rotationZYX(
+                baseMidZ[index], baseMidRotY[index], baseMidX[index]);
         Quaternionf baseFoot = new Quaternionf().rotationZYX(
                 baseFootZ[index], baseFootRotY[index], baseFootX[index]);
+
+        // The original beam is now four fixed-length pieces. These are the three links
+        // between hip, first knee, second knee (hock), and ankle.
         Vector3f firstLink = new Vector3f(baseKneePosX[index], baseKneeY[index], baseKneePosZ[index]);
-        Vector3f secondLink = new Vector3f(baseFootPosX[index], baseFootPosY[index], baseFootPosZ[index]);
+        Vector3f secondLink = new Vector3f(baseMidPosX[index], baseMidY[index], baseMidPosZ[index]);
+        Vector3f thirdLink = new Vector3f(baseFootPosX[index], baseFootY[index], baseFootPosZ[index]);
         float firstLength = firstLink.length();
         float secondLength = secondLink.length();
-        if (firstLength < 0.01F || secondLength < 0.01F) {
+        float thirdLength = thirdLink.length();
+        if (firstLength < 0.01F || secondLength < 0.01F || thirdLength < 0.01F) {
             return;
         }
 
-        // The final 30% of the authored beam runs from the ankle pivot to the sole.
-        // Its direction follows the sampled ground normal so the pad sits flush on the surface.
-        float lowerLength = secondLength * (0.30F / 0.34F);
+        // The final 30% of the strut runs from the ankle pivot to the contact pad.
+        // Its direction follows the sampled ground normal so the pad lands flush.
+        float lowerLength = thirdLength * (0.30F / 0.20F);
         float localSlopeX = cos * worldSlopeX - sin * worldSlopeZ;
         float localSlopeZ = sin * worldSlopeX + cos * worldSlopeZ;
         Vector3f lowerLink = new Vector3f(localSlopeX, 1.0F, localSlopeZ)
@@ -972,21 +1007,23 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         inverseAssemblyRotation.transform(lowerLink);
         Vector3f ankleTargetAssembly = new Vector3f(targetFromHip).sub(lowerLink);
 
-        Quaternionf inverseBaseHip = new Quaternionf(baseHip).invert();
-        Vector3f ankleTargetLeg = inverseBaseHip.transform(new Vector3f(ankleTargetAssembly));
+        Vector3f ankleTargetLeg = new Quaternionf(baseHip).invert()
+                .transform(new Vector3f(ankleTargetAssembly));
         float distance = ankleTargetLeg.length();
         if (distance < 0.001F) {
             return;
         }
 
-        float minReach = Math.abs(firstLength - secondLength) + 0.02F;
-        float maxReach = firstLength + secondLength - 0.02F;
-        float clampedDistance = Mth.clamp(distance, minReach, maxReach);
+        float totalLength = firstLength + secondLength + thirdLength;
+        float longestLink = Math.max(firstLength, Math.max(secondLength, thirdLength));
+        float minimumReach = Math.max(0.02F, longestLink - (totalLength - longestLink) + 0.02F);
+        float maximumReach = totalLength - 0.02F;
+        float clampedDistance = Mth.clamp(distance, minimumReach, maximumReach);
         Vector3f targetDirection = new Vector3f(ankleTargetLeg).normalize();
-        ankleTargetLeg = new Vector3f(targetDirection).mul(clampedDistance);
+        Vector3f fixedTarget = new Vector3f(targetDirection).mul(clampedDistance);
 
-        // Choose a stable knee bend plane. The preferred bend points outward from the chassis,
-        // which prevents all six knees from folding into the same central plane.
+        // Choose a stable bend plane facing away from the chassis. FABRIK then solves
+        // all three links without stretching them, keeping both knees visibly articulated.
         Vector3f bendDirection = new Vector3f(LEG_SIDE_SIGN[index], 0.0F, 0.0F);
         bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
         if (bendDirection.length() < 0.01F) {
@@ -995,46 +1032,111 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         }
         bendDirection.normalize();
 
+        Vector3f[] points = new Vector3f[]{
+                new Vector3f(),
+                new Vector3f(),
+                new Vector3f(),
+                new Vector3f(fixedTarget)
+        };
+
+        // Seed the first knee with the stable two-link solution, then give the hock
+        // a slight outward offset so the second joint does not collapse into one hinge.
+        float combinedReach = secondLength + thirdLength;
         float along = (firstLength * firstLength + clampedDistance * clampedDistance
-                - secondLength * secondLength) / (2.0F * clampedDistance);
+                - combinedReach * combinedReach) / (2.0F * clampedDistance);
+        along = Mth.clamp(along, -firstLength, firstLength);
         float bendHeight = (float) Math.sqrt(Math.max(0.0F,
                 firstLength * firstLength - along * along));
-        Vector3f desiredKnee = new Vector3f(targetDirection).mul(along)
-                .fma(bendHeight, bendDirection);
+        points[1].set(targetDirection).mul(along).fma(bendHeight, bendDirection);
+
+        Vector3f towardTarget = new Vector3f(fixedTarget).sub(points[1]);
+        if (towardTarget.length() < 0.001F) {
+            towardTarget.set(targetDirection);
+        } else {
+            towardTarget.normalize();
+        }
+        Vector3f hockBend = new Vector3f(bendDirection)
+                .fma(-bendDirection.dot(towardTarget), towardTarget);
+        if (hockBend.length() < 0.001F) {
+            hockBend.set(bendDirection);
+        } else {
+            hockBend.normalize();
+        }
+        Vector3f middleDirection = new Vector3f(towardTarget)
+                .fma(0.12F, hockBend).normalize();
+        points[2].set(points[1]).fma(secondLength, middleDirection);
+
+        for (int iteration = 0; iteration < 12; iteration++) {
+            // Backward pass: keep the ankle target fixed and restore every link length.
+            Vector3f direction = new Vector3f(points[2]).sub(points[3]);
+            if (direction.length() < 0.0001F) direction.set(0.0F, 1.0F, 0.0F);
+            points[2].set(points[3]).fma(thirdLength, direction.normalize());
+
+            direction.set(points[1]).sub(points[2]);
+            if (direction.length() < 0.0001F) direction.set(bendDirection);
+            points[1].set(points[2]).fma(secondLength, direction.normalize());
+
+            // Forward pass: lock the hip and propagate the solved joint positions outward.
+            direction.set(points[1]);
+            if (direction.length() < 0.0001F) direction.set(targetDirection);
+            points[1].set(direction.normalize().mul(firstLength));
+
+            direction.set(points[2]).sub(points[1]);
+            if (direction.length() < 0.0001F) direction.set(towardTarget);
+            points[2].set(points[1]).fma(secondLength, direction.normalize());
+
+            direction.set(fixedTarget).sub(points[2]);
+            if (direction.length() < 0.0001F) direction.set(towardTarget);
+            points[3].set(points[2]).fma(thirdLength, direction.normalize());
+        }
+
+        Vector3f desiredFirstLink = new Vector3f(points[1]).sub(points[0]);
+        Vector3f desiredSecondLink = new Vector3f(points[2]).sub(points[1]);
+        Vector3f desiredThirdLink = new Vector3f(points[3]).sub(points[2]);
 
         Quaternionf hipDelta = new Quaternionf().rotationTo(
-                new Vector3f(firstLink).normalize(), new Vector3f(desiredKnee).normalize());
+                new Vector3f(firstLink).normalize(), desiredFirstLink.normalize());
         Quaternionf solvedHip = new Quaternionf(baseHip).mul(hipDelta);
 
-        Vector3f desiredSecondLink = new Vector3f(ankleTargetAssembly)
-                .sub(solvedHip.transform(new Vector3f(firstLink)));
         Vector3f secondInHipFrame = new Quaternionf(solvedHip).invert()
-                .transform(desiredSecondLink);
+                .transform(new Vector3f(desiredSecondLink));
         Vector3f secondAfterBaseKnee = new Quaternionf(baseKnee).invert()
                 .transform(secondInHipFrame);
         Quaternionf kneeDelta = new Quaternionf().rotationTo(
-                new Vector3f(secondLink).normalize(), new Vector3f(secondAfterBaseKnee).normalize());
+                new Vector3f(secondLink).normalize(), secondAfterBaseKnee.normalize());
         Quaternionf solvedKnee = new Quaternionf(baseKnee).mul(kneeDelta);
 
-        // Rotate the ankle so the last segment follows the measured ground normal. This keeps
-        // the pad planted flush while preserving the original lower-beam length.
-        Quaternionf solvedParent = new Quaternionf(solvedHip).mul(solvedKnee);
+        Vector3f thirdInKneeFrame = new Quaternionf(solvedHip).mul(solvedKnee).invert()
+                .transform(new Vector3f(desiredThirdLink));
+        Vector3f thirdAfterBaseMid = new Quaternionf(baseMid).invert()
+                .transform(thirdInKneeFrame);
+        Quaternionf midDelta = new Quaternionf().rotationTo(
+                new Vector3f(thirdLink).normalize(), thirdAfterBaseMid.normalize());
+        Quaternionf solvedMid = new Quaternionf(baseMid).mul(midDelta);
+
+        // Counter-rotate the final ankle joint against the ground normal. The four beam
+        // sections keep their original lengths while the sole aligns to sloped surfaces.
+        Quaternionf solvedParent = new Quaternionf(solvedHip).mul(solvedKnee).mul(solvedMid);
         Vector3f desiredLowerInFoot = new Quaternionf(solvedParent).invert()
                 .transform(new Vector3f(lowerLink));
         Vector3f desiredAfterBaseFoot = new Quaternionf(baseFoot).invert()
                 .transform(desiredLowerInFoot);
         Quaternionf footDelta = new Quaternionf().rotationTo(
-                new Vector3f(secondLink).normalize(), desiredAfterBaseFoot.normalize());
+                new Vector3f(thirdLink).normalize(), desiredAfterBaseFoot.normalize());
         Quaternionf solvedFoot = new Quaternionf(baseFoot).mul(footDelta);
 
         applyPartRotation(legs[index], solvedHip);
         applyPartRotation(knees[index], solvedKnee);
+        applyPartRotation(midJoints[index], solvedMid);
         applyPartRotation(feet[index], solvedFoot);
 
-        // No animated translation is allowed to accumulate in the pivots.
+        // Keep the pivot translations immutable; rotations are recalculated from the world anchor.
         knees[index].x = baseKneePosX[index];
         knees[index].y = baseKneeY[index];
         knees[index].z = baseKneePosZ[index];
+        midJoints[index].x = baseMidPosX[index];
+        midJoints[index].y = baseMidY[index];
+        midJoints[index].z = baseMidPosZ[index];
         feet[index].x = baseFootPosX[index];
         feet[index].y = baseFootPosY[index];
         feet[index].z = baseFootPosZ[index];
