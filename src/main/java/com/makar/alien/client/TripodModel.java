@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.makar.alien.AlienMod;
 import com.makar.alien.entity.TripodEntity;
+import com.makar.alien.entity.TripodSurfaceWalker;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
