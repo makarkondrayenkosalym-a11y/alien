@@ -1,5 +1,9 @@
 package com.makar.alien.client;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.makar.alien.AlienMod;
 import com.makar.alien.entity.TripodEntity;
 import net.minecraft.client.model.HierarchicalModel;
@@ -14,130 +18,233 @@ import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
-/** Six-legged alien walker: three bilateral pairs with an alternating tripod gait. */
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.zip.GZIPInputStream;
+
+/** Loads the exact user-authored exe.bbmodel geometry and original bone hierarchy. */
 public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
-    private static final String[] NAMES = {
-            "front_left", "front_right", "middle_left", "middle_right", "rear_left", "rear_right"
-    };
-    private static final float[] PHASE = {0, Mth.PI, Mth.PI, 0, 0, Mth.PI};
-    private static final float[] X_BASE = {-0.20F, -0.20F, 0, 0, 0.20F, 0.20F};
-    private static final float[] Z_BASE = {0.28F, -0.28F, 0.34F, -0.34F, 0.28F, -0.28F};
+
+    private static final float MODEL_SCALE = 4.2F;
+    // The source model is Y-up around its Blockbench origin; this aligns its six feet to entity ground level.
+    private static final float ROOT_Y = -132.21668F;
+    private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
+    // Alternating three-leg support groups: 6/9/10, then 7/8/11.
+    private static final float[] LEG_PHASE = {0.0F, Mth.PI, Mth.PI, 0.0F, 0.0F, Mth.PI};
+    private static final float[] LEG_LIFT_SIGN = {1.0F, -1.0F, -1.0F, 1.0F, 1.0F, -1.0F};
 
     private final ModelPart root;
-    private final ModelPart body;
-    private final ModelPart head;
+    private final ModelPart assembly;
+    private final ModelPart legAssembly;
+    private final ModelPart sensor;
+    private final ModelPart leftSide;
+    private final ModelPart rightSide;
     private final ModelPart[] legs = new ModelPart[6];
-    private final ModelPart[] knees = new ModelPart[6];
+    private final float[] baseLegX = new float[6];
+    private final float[] baseLegY = new float[6];
+    private final float[] baseLegZ = new float[6];
+    private final float baseSensorX;
+    private final float baseSensorY;
+    private final float baseLeftZ;
+    private final float baseRightZ;
 
     public TripodModel(ModelPart root) {
         this.root = root;
-        body = root.getChild("body");
-        head = root.getChild("sensor_head");
-        for (int i = 0; i < NAMES.length; i++) {
-            legs[i] = root.getChild(NAMES[i]);
-            knees[i] = legs[i].getChild("knee");
+        this.assembly = root.getChild("bb_model");
+        ModelPart skeleton = assembly.getChild("bone");
+        this.legAssembly = skeleton.getChild("bone5");
+        this.sensor = skeleton.getChild("bone2");
+        this.leftSide = skeleton.getChild("bone3");
+        this.rightSide = skeleton.getChild("bone4");
+        for (int i = 0; i < LEG_NAMES.length; i++) {
+            legs[i] = legAssembly.getChild(LEG_NAMES[i]);
+            baseLegX[i] = legs[i].xRot;
+            baseLegY[i] = legs[i].yRot;
+            baseLegZ[i] = legs[i].zRot;
         }
+        baseSensorX = sensor.xRot;
+        baseSensorY = sensor.yRot;
+        baseLeftZ = leftSide.zRot;
+        baseRightZ = rightSide.zRot;
     }
 
     public static LayerDefinition createBodyLayer() {
-        MeshDefinition mesh = new MeshDefinition();
-        PartDefinition root = mesh.getRoot();
-
-        PartDefinition body = root.addOrReplaceChild("body", CubeListBuilder.create()
-                .texOffs(0, 0).addBox(-22, -15, -19, 44, 29, 38, new CubeDeformation(0))
-                .texOffs(0, 0).addBox(-25, -10, -16, 50, 13, 32, new CubeDeformation(0))
-                .texOffs(0, 0).addBox(-17, 12, -13, 34, 13, 26, new CubeDeformation(0))
-                .texOffs(180, 0).addBox(-12, -7, -25, 24, 13, 8, new CubeDeformation(0))
-                .texOffs(68, 72).addBox(-8, -3, -29, 16, 8, 5, new CubeDeformation(0))
-                .texOffs(180, 0).addBox(-29, -7, -9, 7, 15, 18, new CubeDeformation(0))
-                .texOffs(180, 0).addBox(22, -7, -9, 7, 15, 18, new CubeDeformation(0))
-                .texOffs(68, 72).addBox(-11, 19, -10, 22, 9, 20, new CubeDeformation(0))
-                .texOffs(0, 72).addBox(-7, 26, -7, 14, 3, 14, new CubeDeformation(0)),
-                PartPose.offset(0, -112, 0));
-
-        for (int side : new int[]{-1, 1}) {
-            body.addOrReplaceChild("gill_" + side, CubeListBuilder.create()
-                    .texOffs(180, 0).addBox(-2, -5, -12, 4, 12, 24, new CubeDeformation(0)),
-                    PartPose.offset(side * 23, 1, 0));
-            for (int z : new int[]{-16, 0, 16}) {
-                body.addOrReplaceChild("socket_" + side + "_" + z, CubeListBuilder.create()
-                        .texOffs(180, 0).addBox(-7, -7, -8, 14, 14, 16, new CubeDeformation(0))
-                        .texOffs(68, 72).addBox(-4, -8, -5, 8, 3, 10, new CubeDeformation(0)),
-                        PartPose.offset(side * (z == 0 ? 20 : 17), 7, z));
-            }
+        JsonObject source = readOriginalModel();
+        Map<String, JsonObject> groups = new HashMap<>();
+        Map<String, JsonObject> elements = new HashMap<>();
+        for (JsonElement group : source.getAsJsonArray("groups")) {
+            JsonObject object = group.getAsJsonObject();
+            groups.put(object.get("uuid").getAsString(), object);
+        }
+        for (JsonElement element : source.getAsJsonArray("elements")) {
+            JsonObject object = element.getAsJsonObject();
+            elements.put(object.get("uuid").getAsString(), object);
+        }
+        if (elements.size() != 95 || groups.size() != 11) {
+            throw new IllegalStateException("The bundled original alien model is incomplete: expected 95 cubes and 11 groups, got "
+                    + elements.size() + " cubes and " + groups.size() + " groups");
         }
 
-        PartDefinition head = root.addOrReplaceChild("sensor_head", CubeListBuilder.create()
-                .texOffs(128, 0).addBox(-12, -10, -12, 24, 20, 24, new CubeDeformation(0))
-                .texOffs(68, 72).addBox(-9, -14, -9, 18, 5, 18, new CubeDeformation(0))
-                .texOffs(180, 0).addBox(-2, -22, -2, 4, 10, 4, new CubeDeformation(0))
-                .texOffs(68, 72).addBox(-5, -25, -5, 10, 4, 10, new CubeDeformation(0))
-                .texOffs(0, 72).addBox(-9, -4, -16, 7, 8, 4, new CubeDeformation(0))
-                .texOffs(0, 72).addBox(2, -4, -16, 7, 8, 4, new CubeDeformation(0))
-                .texOffs(180, 0).addBox(-15, -2, -4, 4, 5, 10, new CubeDeformation(0))
-                .texOffs(180, 0).addBox(11, -2, -4, 4, 5, 10, new CubeDeformation(0)),
-                PartPose.offset(0, -142, -2));
-        head.addOrReplaceChild("antenna_left", CubeListBuilder.create()
-                .texOffs(92, 0).addBox(-1.5F, -16, -1.5F, 3, 17, 3, new CubeDeformation(0)),
-                PartPose.offset(-8, -10, 2));
-        head.addOrReplaceChild("antenna_right", CubeListBuilder.create()
-                .texOffs(92, 0).addBox(-1.5F, -16, -1.5F, 3, 17, 3, new CubeDeformation(0)),
-                PartPose.offset(8, -10, 2));
-
-        createLeg(root, "front_left", -17, -16, -0.20F, 0.0F, 0.28F);
-        createLeg(root, "front_right", 17, -16, -0.20F, 0.0F, -0.28F);
-        createLeg(root, "middle_left", -21, 0, 0.0F, 1.5707963F, 0.34F);
-        createLeg(root, "middle_right", 21, 0, 0.0F, -1.5707963F, -0.34F);
-        createLeg(root, "rear_left", -17, 16, 0.20F, 3.1415927F, 0.28F);
-        createLeg(root, "rear_right", 17, 16, 0.20F, 3.1415927F, -0.28F);
-        return LayerDefinition.create(mesh, 256, 128);
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition root = mesh.getRoot();
+        PartDefinition assembly = root.addOrReplaceChild("bb_model", CubeListBuilder.create(),
+                PartPose.offset(0.0F, ROOT_Y, 0.0F));
+        float[] rootPivot = {0.0F, 32.0F, 0.0F};
+        for (JsonElement node : source.getAsJsonArray("outliner")) {
+            if (node.isJsonObject()) {
+                addGroup(node.getAsJsonObject(), assembly, rootPivot, true, groups, elements);
+            }
+        }
+        return LayerDefinition.create(mesh, 1024, 1024);
     }
 
-    private static void createLeg(PartDefinition root, String name, float x, float z, float xRot, float yRot, float zRot) {
-        PartDefinition leg = root.addOrReplaceChild(name, CubeListBuilder.create()
-                .texOffs(92, 0).addBox(-6, 0, -6, 12, 42, 12, new CubeDeformation(0))
-                .texOffs(92, 0).addBox(-9, 8, -8, 18, 19, 16, new CubeDeformation(0))
-                .texOffs(180, 0).addBox(-10, 16, -9, 20, 5, 18, new CubeDeformation(0))
-                .texOffs(68, 72).addBox(-2, 4, -9, 4, 34, 3, new CubeDeformation(0)),
-                PartPose.offsetAndRotation(x, -104, z, xRot, yRot, zRot));
-        PartDefinition knee = leg.addOrReplaceChild("knee", CubeListBuilder.create()
-                .texOffs(180, 0).addBox(-8, -5, -8, 16, 14, 16, new CubeDeformation(0))
-                .texOffs(68, 72).addBox(-6, -7, -6, 12, 4, 12, new CubeDeformation(0)),
-                PartPose.offset(0, 39, 0));
-        PartDefinition lower = knee.addOrReplaceChild("lower", CubeListBuilder.create()
-                .texOffs(92, 0).addBox(-4.5F, 0, -4.5F, 9, 56, 9, new CubeDeformation(0))
-                .texOffs(92, 0).addBox(-7, 15, -7, 14, 26, 14, new CubeDeformation(0))
-                .texOffs(180, 0).addBox(-1.5F, 3, -6.5F, 3, 49, 2, new CubeDeformation(0))
-                .texOffs(68, 72).addBox(-5, 24, 5, 10, 19, 3, new CubeDeformation(0)),
-                PartPose.offset(0, 4, 0));
-        lower.addOrReplaceChild("foot", CubeListBuilder.create()
-                .texOffs(180, 0).addBox(-11, 0, -13, 22, 7, 30, new CubeDeformation(0))
-                .texOffs(68, 72).addBox(-9, 2, -23, 6, 5, 13, new CubeDeformation(0))
-                .texOffs(68, 72).addBox(-3, 2, -25, 6, 5, 15, new CubeDeformation(0))
-                .texOffs(68, 72).addBox(3, 2, -23, 6, 5, 13, new CubeDeformation(0)),
-                PartPose.offset(0, 53, 0));
+    private static JsonObject readOriginalModel() {
+        try (InputStream resource = TripodModel.class.getResourceAsStream("/exe-original.bbmodel.gz.b64")) {
+            if (resource == null) {
+                throw new IllegalStateException("Missing original user model: exe-original.bbmodel.gz.b64");
+            }
+            try (InputStream decoded = Base64.getDecoder().wrap(resource);
+                 GZIPInputStream gzip = new GZIPInputStream(decoded);
+                 InputStreamReader reader = new InputStreamReader(gzip, StandardCharsets.UTF_8)) {
+                return JsonParser.parseReader(reader).getAsJsonObject();
+            }
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not read the user's original exe.bbmodel", exception);
+        }
     }
 
-    @Override public ModelPart root() { return root; }
+    private static PartDefinition addGroup(JsonObject node, PartDefinition parent, float[] parentPivot,
+                                           boolean rootGroup, Map<String, JsonObject> groups,
+                                           Map<String, JsonObject> elements) {
+        String uuid = node.get("uuid").getAsString();
+        JsonObject groupData = groups.get(uuid);
+        if (groupData == null) {
+            throw new IllegalStateException("Original model references a missing bone: " + uuid);
+        }
+        String name = groupData.get("name").getAsString();
+        float[] pivot = vector(groupData, "origin", new float[]{0.0F, 32.0F, 0.0F});
+        float[] rotation = vector(groupData, "rotation", new float[]{0.0F, 0.0F, 0.0F});
+        PartPose pose = rootGroup ? PartPose.ZERO : PartPose.offsetAndRotation(
+                (pivot[0] - parentPivot[0]) * MODEL_SCALE,
+                (parentPivot[1] - pivot[1]) * MODEL_SCALE,
+                (pivot[2] - parentPivot[2]) * MODEL_SCALE,
+                -Mth.DEG_TO_RAD * rotation[0],
+                Mth.DEG_TO_RAD * rotation[1],
+                -Mth.DEG_TO_RAD * rotation[2]);
+        PartDefinition part = parent.addOrReplaceChild(name, CubeListBuilder.create(), pose);
+
+        for (JsonElement child : node.getAsJsonArray("children")) {
+            if (child.isJsonPrimitive()) {
+                String elementId = child.getAsString();
+                JsonObject element = elements.get(elementId);
+                if (element == null) {
+                    throw new IllegalStateException("Original model references a missing cube: " + elementId);
+                }
+                if (element.has("visibility") && !element.get("visibility").getAsBoolean()) {
+                    continue;
+                }
+                addCube(part, name, pivot, element);
+            } else if (child.isJsonObject()) {
+                addGroup(child.getAsJsonObject(), part, pivot, false, groups, elements);
+            }
+        }
+        return part;
+    }
+
+    private static void addCube(PartDefinition parent, String groupName, float[] groupPivot, JsonObject element) {
+        String uuid = element.get("uuid").getAsString();
+        float[] from = vector(element, "from", new float[]{0.0F, 0.0F, 0.0F});
+        float[] to = vector(element, "to", new float[]{1.0F, 1.0F, 1.0F});
+        float[] origin = vector(element, "origin", groupPivot);
+        float[] rotation = vector(element, "rotation", new float[]{0.0F, 0.0F, 0.0F});
+
+        // Blockbench Y-up to Minecraft Y-down, preserving every source cube's pivot and rotation.
+        float x = (from[0] - origin[0]) * MODEL_SCALE;
+        float y = (origin[1] - to[1]) * MODEL_SCALE;
+        float z = (from[2] - origin[2]) * MODEL_SCALE;
+        float width = (to[0] - from[0]) * MODEL_SCALE;
+        float height = (to[1] - from[1]) * MODEL_SCALE;
+        float depth = (to[2] - from[2]) * MODEL_SCALE;
+        int[] uv = textureOffset(uuid, groupName);
+
+        CubeListBuilder cube = CubeListBuilder.create().texOffs(uv[0], uv[1])
+                .addBox(x, y, z, width, height, depth, new CubeDeformation(0.0F));
+        PartPose pose = PartPose.offsetAndRotation(
+                (origin[0] - groupPivot[0]) * MODEL_SCALE,
+                (groupPivot[1] - origin[1]) * MODEL_SCALE,
+                (origin[2] - groupPivot[2]) * MODEL_SCALE,
+                -Mth.DEG_TO_RAD * rotation[0],
+                Mth.DEG_TO_RAD * rotation[1],
+                -Mth.DEG_TO_RAD * rotation[2]);
+        parent.addOrReplaceChild("cube_" + uuid.replace("-", ""), cube, pose);
+    }
+
+    /** Each source bone samples its own material quadrant; all face UVs remain inside the opaque 1024 atlas. */
+    private static int[] textureOffset(String uuid, String groupName) {
+        int baseU;
+        int baseV;
+        if ("bone2".equals(groupName)) {          // sensor crown
+            baseU = 512;
+            baseV = 0;
+        } else if ("bone3".equals(groupName) || "bone4".equals(groupName)) { // side emitters
+            baseU = 0;
+            baseV = 512;
+        } else if (groupName.startsWith("bone6") || groupName.startsWith("bone7")
+                || groupName.startsWith("bone8") || groupName.startsWith("bone9")
+                || groupName.startsWith("bone10") || groupName.startsWith("bone11")) { // six legs
+            baseU = 0;
+            baseV = 0;
+        } else {                                   // central hull
+            baseU = 512;
+            baseV = 512;
+        }
+        int hash = uuid.hashCode();
+        return new int[]{baseU + Math.floorMod(hash, 300),
+                baseV + Math.floorMod(Integer.rotateLeft(hash, 11), 420)};
+    }
+
+    private static float[] vector(JsonObject object, String property, float[] fallback) {
+        JsonArray values = object.getAsJsonArray(property);
+        if (values == null || values.size() < 3) {
+            return fallback;
+        }
+        return new float[]{values.get(0).getAsFloat(), values.get(1).getAsFloat(), values.get(2).getAsFloat()};
+    }
+
+    @Override
+    public ModelPart root() {
+        return root;
+    }
 
     @Override
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
-        float walk = Mth.clamp(limbSwingAmount, 0, 1);
-        float phase = limbSwing * 0.46F;
-        float idle = Mth.sin(ageInTicks * 0.045F);
-        body.y = -112 + idle * 1.25F;
-        body.zRot = idle * 0.012F;
-        head.yRot = netHeadYaw * 0.0075F + Mth.sin(ageInTicks * 0.022F) * 0.15F;
-        head.xRot = headPitch * 0.006F + Mth.sin(ageInTicks * 0.038F) * 0.035F;
+        float walk = Mth.clamp(limbSwingAmount, 0.0F, 1.0F);
+        float cycle = limbSwing * 0.48F;
+        float idle = Mth.sin(ageInTicks * 0.035F);
+
+        // Heavy chassis subtly rises and settles; the original leg pivots stay in their authored positions.
+        assembly.y = ROOT_Y + idle * 0.40F;
+        sensor.xRot = baseSensorX + headPitch * 0.0014F + Mth.sin(ageInTicks * 0.021F) * 0.025F;
+        sensor.yRot = baseSensorY + netHeadYaw * 0.0018F + Mth.sin(ageInTicks * 0.017F) * 0.035F;
+        leftSide.zRot = baseLeftZ + Mth.sin(ageInTicks * 0.07F) * 0.012F;
+        rightSide.zRot = baseRightZ - Mth.sin(ageInTicks * 0.07F) * 0.012F;
+
         for (int i = 0; i < legs.length; i++) {
-            float step = phase + PHASE[i];
-            float stride = Mth.cos(step) * walk;
-            legs[i].xRot = X_BASE[i] + stride * 0.15F;
-            legs[i].zRot = Z_BASE[i] + Mth.sin(step) * 0.075F * walk;
-            knees[i].xRot = 0.08F + Math.max(0.0F, Mth.sin(step + 0.35F)) * 0.30F * walk;
+            float step = cycle + LEG_PHASE[i];
+            float swing = Mth.sin(step);
+            float lift = Math.max(0.0F, Mth.cos(step));
+            // The authored legs are long along their local Z axis, so X rotation lifts their feet.
+            legs[i].xRot = baseLegX[i] + swing * 0.20F * walk;
+            legs[i].yRot = baseLegY[i] + Mth.cos(step) * 0.045F * walk;
+            legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * lift * 0.035F * walk;
         }
     }
 }
