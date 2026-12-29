@@ -30,11 +30,12 @@ public final class AlienMod {
 
     public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
             () -> EntityType.Builder.<TripodEntity>of(TripodEntity::new, MobCategory.MONSTER)
-                    .sized(8.4F, 10.6F)
+                    .sized(6.6F, 10.6F)
                     .clientTrackingRange(16)
                     .updateInterval(2)
                     .build("tripod"));
 
+    // Keep supplier-based registration: resolving TRIPOD eagerly here caused the 1.1.0 startup crash.
     public static final RegistryObject<Item> TRIPOD_SPAWN_EGG = ITEMS.register("tripod_spawn_egg",
             () -> new ForgeSpawnEggItem(() -> TRIPOD.get(), 0x252F32, 0x42D7C2, new Item.Properties()));
 
