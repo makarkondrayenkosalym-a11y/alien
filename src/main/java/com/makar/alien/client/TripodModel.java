@@ -151,16 +151,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 && Math.abs(rotation[0]) < 0.0001F
                 && Math.abs(rotation[1]) < 0.0001F
                 && Math.abs(rotation[2]) < 0.0001F) {
-            addGroupChildren(node, parent, pivot, groups, elements);
+            addGroupChildren(node, parent, pivot, name, groups, elements);
             return parent;
         }
 
         PartDefinition part = parent.addOrReplaceChild(name, CubeListBuilder.create(), pose);
-        addGroupChildren(node, part, pivot, groups, elements);
+        addGroupChildren(node, part, pivot, name, groups, elements);
         return part;
     }
 
-    private static void addGroupChildren(JsonObject node, PartDefinition part, float[] pivot,
+    private static void addGroupChildren(JsonObject node, PartDefinition part, float[] pivot, String groupName,
                                          Map<String, JsonObject> groups, Map<String, JsonObject> elements) {
         for (JsonElement child : node.getAsJsonArray("children")) {
             if (child.isJsonPrimitive()) {
@@ -172,7 +172,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 if (element.has("visibility") && !element.get("visibility").getAsBoolean()) {
                     continue;
                 }
-                addCube(part, node.get("name") != null ? node.get("name").getAsString() : "bone5", pivot, element);
+                addCube(part, groupName, pivot, element);
             } else if (child.isJsonObject()) {
                 addGroup(child.getAsJsonObject(), part, pivot, false, groups, elements);
             }
