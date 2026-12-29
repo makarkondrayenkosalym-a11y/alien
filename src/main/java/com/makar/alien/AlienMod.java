@@ -1,0 +1,54 @@
+package com.makar.alien;
+
+import com.makar.alien.entity.TripodEntity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.SpawnEggItem;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+@Mod(AlienMod.MODID)
+public final class AlienMod {
+    public static final String MODID = "alien";
+
+    public static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
+            DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MODID);
+    public static final DeferredRegister<Item> ITEMS =
+            DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
+
+    public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
+            () -> EntityType.Builder.<TripodEntity>of(TripodEntity::new, MobCategory.MONSTER)
+                    .sized(6.4F, 10.3F)
+                    .clientTrackingRange(16)
+                    .updateInterval(2)
+                    .build("tripod"));
+
+    public static final RegistryObject<Item> TRIPOD_SPAWN_EGG = ITEMS.register("tripod_spawn_egg",
+            () -> new SpawnEggItem(TRIPOD, 0x252F32, 0x42D7C2, new Item.Properties()));
+
+    public AlienMod() {
+        IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        ENTITY_TYPES.register(modBus);
+        ITEMS.register(modBus);
+        modBus.addListener(this::createEntityAttributes);
+        modBus.addListener(this::addCreativeTabItems);
+    }
+
+    private void createEntityAttributes(EntityAttributeCreationEvent event) {
+        event.put(TRIPOD.get(), TripodEntity.createAttributes().build());
+    }
+
+    private void addCreativeTabItems(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+            event.accept(TRIPOD_SPAWN_EGG);
+        }
+    }
+}
