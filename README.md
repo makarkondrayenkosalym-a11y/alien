@@ -1,33 +1,39 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.2.4
+**Version:** 1.2.5
 
 ## Game setup
 - Minecraft 1.20.1
 - Forge 47.2.0
 - Java 17
-- Spawn command: `/summon alien:tripod`
-- The entity inherits from Minecraft's `IronGolem` class and uses `MobCategory.MISC`.
-- Visual model scale doubled from 4.2× to 8.4×. The narrow collision core remains 2.2 blocks wide to let players approach the legs; its height is 34 blocks to cover the enlarged model.
+- Spawn command: \`/summon alien:tripod\`
+- The entity inherits from Minecraft's \`IronGolem\` class and uses \`MobCategory.MISC\`.
+- Visual model scale: 8.4×. The collision core remains 2.2 blocks wide and 34 blocks tall.
 
-## Movement and player search
-- When no player is nearby, it chooses long patrol destinations 48 blocks away through loaded terrain.
+## Articulated movement
+- Every one of the six legs now has a real three-part hierarchy: upper strut, moving knee section and lower foot section.
+- The original long metallic beam in each leg is split into three continuous pieces. The split pivots are calculated through the beam's original Blockbench rotation, so the neutral pose preserves the uploaded model's geometry.
+- Knee and ankle rotate in opposition during lift-off and landing. Small mechanical hubs cover the new hinge points.
+- The gait retains the three-phase tripod rhythm, long deliberate steps, chassis roll and head scanning.
+- While rendering, each foot samples the surface height below its own contact point. The lower segment adjusts vertically to follow steps and uneven ground; the ankle counter-rotates to keep the foot closer to level.
+- This is per-foot terrain adaptation for the visible model, not full physical foot IK or collision physics. Minecraft navigation still chooses the entity's route.
+
+## Player search and patrol
+- When no player is nearby, it chooses long patrol destinations through loaded terrain.
 - It detects and follows the nearest non-spectating player within 144 horizontal blocks, approaching from behind and stopping roughly 12 blocks away.
-- The six authored leg groups move through three sequential, paired tripod phases: planted load, recovery lift, long reach and probing touchdown. The high chassis rolls and sways rather than bobbing like an ordinary quadruped.
-- When idle, the legs continue small staggered feeler/probe movements and the head scans slowly.
 - Player searching and patrol happen only while the entity's chunk is loaded; Minecraft does not tick entities across unloaded chunks or teleport them across the world.
 
 ## Model skeleton
-- Uses the exact user-supplied `model-source/exxe.bbmodel` with 112 cube elements and 13 groups.
-- The redundant `bone5` wrapper is flattened into the torso because both pivots and rotations are identical. All six leg bones are direct children of the torso bone for better ragdoll attachment.
-- The model uses doubled coordinates and a recalculated ground offset to keep the feet on the terrain.
+- Uses the exact user-supplied \`model-source/exxe.bbmodel\` with 112 cube elements and 13 groups.
+- The redundant \`bone5\` wrapper is flattened into the torso because both pivots and rotations are identical.
+- The six legs gain procedural knee and ankle bones at build time; all other model geometry and material atlas generation remain in place.
 
 ## Mechanical sounds
-- Build-generated original long-range horn, heavy metallic steps, servo movement, metallic impact and shutdown sounds. These are original mod sounds and are not ripped from the film.
+- Original long-range horn, heavy metallic steps, servo movement, metallic impact and shutdown sounds are generated during the build.
 
 ## Visceral compatibility
-- The entity inherits from `IronGolem` so material systems can identify it as a golem, but the entity remains corpse/ragdoll enabled.
-- To suppress blood, set the head, body and all six legs to `Metal` in Visceral's `K → Mobs and weapons` screen. On old profiles, also turn off `Limb loss` and `Dismemberment` if previously enabled.
+- The entity inherits from \`IronGolem\` so material systems can identify it as a golem, but the entity remains corpse/ragdoll enabled.
+- To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs `gradle --no-daemon build` on Java 17 and uploads `Alien-Hexapod-1.2.4`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.2.5\`.

@@ -15,8 +15,12 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,22 +29,22 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Loads the exact user-authored exxe.bbmodel geometry and original bone hierarchy. */
+/**
+ * Loads the exact user-authored exxe.bbmodel geometry.
+ * Each long leg strut is split into three mechanically linked, animated sections.
+ */
 public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
-    private static final float MODEL_SCALE = 8.4F; // doubled visual scale
-    // At 8.4x the calculated foot plane is 265.34 model units.
-    // Compensate for the vanilla 1.501-block LivingEntityRenderer translation (24.016 model units).
+    private static final float MODEL_SCALE = 8.4F;
     private static final float ROOT_Y = -241.324F;
+    private static final float CONTACT_RADIUS = 10.0F;
 
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
-    // Three sequential tripod phases. The six authored leg groups move as three coordinated pairs.
     private static final float TWO_THIRDS_PI = Mth.TWO_PI / 3.0F;
     private static final float[] LEG_PHASE = {0.0F, TWO_THIRDS_PI, TWO_THIRDS_PI * 2.0F,
             0.0F, TWO_THIRDS_PI, TWO_THIRDS_PI * 2.0F};
-    // z-rotation sign lifts each authored foot away from the ground on its swing phase.
     private static final float[] LEG_LIFT_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
     private static final float[] LEG_SIDE_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
 
@@ -50,9 +54,18 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private final ModelPart leftSide;
     private final ModelPart rightSide;
     private final ModelPart[] legs = new ModelPart[6];
+    private final ModelPart[] knees = new ModelPart[6];
+    private final ModelPart[] feet = new ModelPart[6];
+
     private final float[] baseLegX = new float[6];
     private final float[] baseLegY = new float[6];
     private final float[] baseLegZ = new float[6];
+    private final float[] baseKneeX = new float[6];
+    private final float[] baseKneeZ = new float[6];
+    private final float[] baseFootX = new float[6];
+    private final float[] baseFootY = new float[6];
+    private final float[] baseFootZ = new float[6];
+
     private final float baseSensorX;
     private final float baseSensorY;
     private final float baseLeftZ;
@@ -67,15 +80,20 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         this.rightSide = skeleton.getChild("bone4");
 
         for (int i = 0; i < LEG_NAMES.length; i++) {
-            // bone5 is flattened into the body because its pivot is exactly the same as bone.
-            // Every leg is now a direct child of the main chassis in the ragdoll skeleton.
             legs[i] = skeleton.getChild(LEG_NAMES[i]);
+            knees[i] = legs[i].getChild(LEG_NAMES[i] + "_knee");
+            feet[i] = knees[i].getChild(LEG_NAMES[i] + "_foot");
 
-            // The new uploaded model already contains the longer leg geometry; do not stretch it again.
             baseLegX[i] = legs[i].xRot;
             baseLegY[i] = legs[i].yRot;
             baseLegZ[i] = legs[i].zRot;
+            baseKneeX[i] = knees[i].xRot;
+            baseKneeZ[i] = knees[i].zRot;
+            baseFootX[i] = feet[i].xRot;
+            baseFootY[i] = feet[i].y;
+            baseFootZ[i] = feet[i].zRot;
         }
+
         baseSensorX = sensor.xRot;
         baseSensorY = sensor.yRot;
         baseLeftZ = leftSide.zRot;
@@ -143,9 +161,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 -Mth.DEG_TO_RAD * rotation[0],
                 Mth.DEG_TO_RAD * rotation[1],
                 -Mth.DEG_TO_RAD * rotation[2]);
-        // bone5 is only a redundant zero-rotation wrapper around the torso and all six legs.
-        // Its origin exactly matches bone, so flattening it preserves every world-space vertex
-        // while making the six leg bones direct descendants of the torso for ragdoll systems.
+
         if (!rootGroup && "bone5".equals(name)
                 && Math.abs(pivot[0] - parentPivot[0]) < 0.0001F
                 && Math.abs(pivot[1] - parentPivot[1]) < 0.0001F
@@ -164,6 +180,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private static void addGroupChildren(JsonObject node, PartDefinition part, float[] pivot, String groupName,
                                          Map<String, JsonObject> groups, Map<String, JsonObject> elements) {
+        if (isLegGroup(groupName)) {
+            addSegmentedLegChildren(node, part, pivot, groupName, groups, elements);
+            return;
+        }
+
         for (JsonElement child : node.getAsJsonArray("children")) {
             if (child.isJsonPrimitive()) {
                 String elementId = child.getAsString();
@@ -171,24 +192,213 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 if (element == null) {
                     throw new IllegalStateException("Original model references a missing cube: " + elementId);
                 }
-                if (element.has("visibility") && !element.get("visibility").getAsBoolean()) {
-                    continue;
+                if (!element.has("visibility") || element.get("visibility").getAsBoolean()) {
+                    addCube(part, groupName, pivot, element);
                 }
-                addCube(part, groupName, pivot, element);
             } else if (child.isJsonObject()) {
                 addGroup(child.getAsJsonObject(), part, pivot, false, groups, elements);
             }
         }
     }
 
+    private static boolean isLegGroup(String name) {
+        for (String legName : LEG_NAMES) {
+            if (legName.equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Splits the longest narrow beam in each authored leg into upper, middle and lower pieces.
+     * Each cut is placed in the original rotated cube's coordinate frame, so all geometry is
+     * perfectly aligned in the neutral pose. The two child pivots then animate as knee and ankle.
+     */
+    private static void addSegmentedLegChildren(JsonObject node, PartDefinition leg, float[] groupPivot,
+                                                String groupName, Map<String, JsonObject> groups,
+                                                Map<String, JsonObject> elements) {
+        JsonObject mainBeam = null;
+        int mainAxis = -1;
+        float mainLength = 0.0F;
+
+        for (JsonElement child : node.getAsJsonArray("children")) {
+            if (!child.isJsonPrimitive()) {
+                continue;
+            }
+            JsonObject candidate = elements.get(child.getAsString());
+            if (candidate == null || (candidate.has("visibility")
+                    && !candidate.get("visibility").getAsBoolean())) {
+                continue;
+            }
+            float[] from = vector(candidate, "from", new float[]{0.0F, 0.0F, 0.0F});
+            float[] to = vector(candidate, "to", new float[]{1.0F, 1.0F, 1.0F});
+            float[] size = {Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]),
+                    Math.abs(to[2] - from[2])};
+            int axis = size[0] >= size[1] && size[0] >= size[2] ? 0
+                    : size[1] >= size[2] ? 1 : 2;
+            float longest = size[axis];
+            float shortestA = size[(axis + 1) % 3];
+            float shortestB = size[(axis + 2) % 3];
+            if (longest > mainLength && longest >= 20.0F
+                    && shortestA <= 5.0F && shortestB <= 5.0F) {
+                mainBeam = candidate;
+                mainAxis = axis;
+                mainLength = longest;
+            }
+        }
+
+        if (mainBeam == null || mainAxis < 0) {
+            // Keep the original geometry intact if a future model revision changes the beam layout.
+            for (JsonElement child : node.getAsJsonArray("children")) {
+                if (child.isJsonPrimitive()) {
+                    JsonObject element = elements.get(child.getAsString());
+                    if (element != null && (!element.has("visibility") || element.get("visibility").getAsBoolean())) {
+                        addCube(leg, groupName, groupPivot, element);
+                    }
+                } else if (child.isJsonObject()) {
+                    addGroup(child.getAsJsonObject(), leg, groupPivot, false, groups, elements);
+                }
+            }
+            return;
+        }
+
+        float[] from = vector(mainBeam, "from", new float[]{0.0F, 0.0F, 0.0F});
+        float[] to = vector(mainBeam, "to", new float[]{1.0F, 1.0F, 1.0F});
+        float[] origin = vector(mainBeam, "origin", groupPivot);
+        float fromAxis = from[mainAxis];
+        float toAxis = to[mainAxis];
+        float proximal = Math.abs(toAxis - origin[mainAxis]) <= Math.abs(fromAxis - origin[mainAxis])
+                ? toAxis : fromAxis;
+        float distal = proximal == toAxis ? fromAxis : toAxis;
+        float cutOne = Mth.lerp(0.36F, proximal, distal);
+        float cutTwo = Mth.lerp(0.70F, proximal, distal);
+
+        float[] kneePivot = calculateSegmentPivot(mainBeam, groupPivot, mainAxis, cutOne);
+        float[] anklePivot = calculateSegmentPivot(mainBeam, groupPivot, mainAxis, cutTwo);
+
+        PartDefinition knee = leg.addOrReplaceChild(groupName + "_knee", CubeListBuilder.create(),
+                PartPose.offset(kneePivot[0], kneePivot[1], kneePivot[2]));
+        PartDefinition foot = knee.addOrReplaceChild(groupName + "_foot", CubeListBuilder.create(),
+                PartPose.offset(anklePivot[0] - kneePivot[0],
+                        anklePivot[1] - kneePivot[1], anklePivot[2] - kneePivot[2]));
+
+        addJointHub(knee, groupName + "_knee_hub", 14, groupName);
+        addJointHub(foot, groupName + "_ankle_hub", 12, groupName);
+
+        String mainId = mainBeam.get("uuid").getAsString();
+        float nearLow = Math.min(proximal, cutOne);
+        float nearHigh = Math.max(proximal, cutOne);
+        float midLow = Math.min(cutOne, cutTwo);
+        float midHigh = Math.max(cutOne, cutTwo);
+        float farLow = Math.min(cutTwo, distal);
+        float farHigh = Math.max(cutTwo, distal);
+
+        addCubeSlice(leg, groupName, groupPivot, mainBeam, mainAxis,
+                nearLow, nearHigh, new float[]{0.0F, 0.0F, 0.0F}, "_upper");
+        addCubeSlice(knee, groupName, groupPivot, mainBeam, mainAxis,
+                midLow, midHigh, kneePivot, "_middle");
+        addCubeSlice(foot, groupName, groupPivot, mainBeam, mainAxis,
+                farLow, farHigh, anklePivot, "_lower");
+
+        for (JsonElement child : node.getAsJsonArray("children")) {
+            if (!child.isJsonPrimitive()) {
+                continue;
+            }
+            String elementId = child.getAsString();
+            if (mainId.equals(elementId)) {
+                continue;
+            }
+            JsonObject element = elements.get(elementId);
+            if (element == null || (element.has("visibility")
+                    && !element.get("visibility").getAsBoolean())) {
+                continue;
+            }
+
+            float[] cubeFrom = vector(element, "from", new float[]{0.0F, 0.0F, 0.0F});
+            float[] cubeTo = vector(element, "to", new float[]{1.0F, 1.0F, 1.0F});
+            float center = (cubeFrom[mainAxis] + cubeTo[mainAxis]) * 0.5F;
+            float distanceFromHip = Math.abs(center - proximal);
+            if (distanceFromHip <= Math.abs(cutOne - proximal)) {
+                addCubeSegment(leg, groupName, groupPivot, element,
+                        new float[]{0.0F, 0.0F, 0.0F}, "_upper");
+            } else if (distanceFromHip <= Math.abs(cutTwo - proximal)) {
+                addCubeSegment(knee, groupName, groupPivot, element, kneePivot, "_middle");
+            } else {
+                addCubeSegment(foot, groupName, groupPivot, element, anklePivot, "_lower");
+            }
+        }
+    }
+
+    private static float[] calculateSegmentPivot(JsonObject beam, float[] groupPivot,
+                                                 int axis, float axisCoordinate) {
+        float[] from = vector(beam, "from", new float[]{0.0F, 0.0F, 0.0F});
+        float[] to = vector(beam, "to", new float[]{1.0F, 1.0F, 1.0F});
+        float[] origin = vector(beam, "origin", groupPivot);
+        float[] rotation = vector(beam, "rotation", new float[]{0.0F, 0.0F, 0.0F});
+
+        float[] point = {
+                (from[0] + to[0]) * 0.5F,
+                (from[1] + to[1]) * 0.5F,
+                (from[2] + to[2]) * 0.5F
+        };
+        point[axis] = axisCoordinate;
+
+        float localX = (point[0] - origin[0]) * MODEL_SCALE;
+        float localY = (origin[1] - point[1]) * MODEL_SCALE;
+        float localZ = (point[2] - origin[2]) * MODEL_SCALE;
+
+        float rotX = -rotation[0] * Mth.DEG_TO_RAD;
+        float rotY = rotation[1] * Mth.DEG_TO_RAD;
+        float rotZ = -rotation[2] * Mth.DEG_TO_RAD;
+        Quaternionf cubeRotation = new Quaternionf().rotationZYX(rotZ, rotY, rotX);
+        Vector3f rotatedPoint = cubeRotation.transform(new Vector3f(localX, localY, localZ));
+
+        float baseX = (origin[0] - groupPivot[0]) * MODEL_SCALE;
+        float baseY = (groupPivot[1] - origin[1]) * MODEL_SCALE;
+        float baseZ = (origin[2] - groupPivot[2]) * MODEL_SCALE;
+        return new float[]{baseX + rotatedPoint.x, baseY + rotatedPoint.y, baseZ + rotatedPoint.z};
+    }
+
+    private static void addJointHub(PartDefinition parent, String name, int size, String groupName) {
+        int[] uv = textureOffset(groupName);
+        CubeListBuilder hub = CubeListBuilder.create().texOffs(uv[0], uv[1])
+                .addBox(-size * 0.5F, -size * 0.5F, -size * 0.5F,
+                        size, size, size, new CubeDeformation(0.0F));
+        parent.addOrReplaceChild(name, hub, PartPose.ZERO);
+    }
+
     private static void addCube(PartDefinition parent, String groupName, float[] groupPivot, JsonObject element) {
+        addCubePart(parent, groupName, groupPivot, element,
+                new float[]{0.0F, 0.0F, 0.0F}, -1, 0.0F, 0.0F, "");
+    }
+
+    private static void addCubeSegment(PartDefinition parent, String groupName, float[] groupPivot,
+                                       JsonObject element, float[] parentPivotOffset, String suffix) {
+        addCubePart(parent, groupName, groupPivot, element,
+                parentPivotOffset, -1, 0.0F, 0.0F, suffix);
+    }
+
+    private static void addCubeSlice(PartDefinition parent, String groupName, float[] groupPivot,
+                                     JsonObject element, int sliceAxis, float sliceLow, float sliceHigh,
+                                     float[] parentPivotOffset, String suffix) {
+        addCubePart(parent, groupName, groupPivot, element,
+                parentPivotOffset, sliceAxis, sliceLow, sliceHigh, suffix);
+    }
+
+    private static void addCubePart(PartDefinition parent, String groupName, float[] groupPivot,
+                                    JsonObject element, float[] parentPivotOffset, int sliceAxis,
+                                    float sliceLow, float sliceHigh, String suffix) {
         String uuid = element.get("uuid").getAsString();
         float[] from = vector(element, "from", new float[]{0.0F, 0.0F, 0.0F});
         float[] to = vector(element, "to", new float[]{1.0F, 1.0F, 1.0F});
         float[] origin = vector(element, "origin", groupPivot);
         float[] rotation = vector(element, "rotation", new float[]{0.0F, 0.0F, 0.0F});
+        if (sliceAxis >= 0) {
+            from[sliceAxis] = sliceLow;
+            to[sliceAxis] = sliceHigh;
+        }
 
-        // Blockbench Y-up to Minecraft Y-down, preserving every source cube's pivot and rotation.
         float x = (from[0] - origin[0]) * MODEL_SCALE;
         float y = (origin[1] - to[1]) * MODEL_SCALE;
         float z = (from[2] - origin[2]) * MODEL_SCALE;
@@ -199,33 +409,29 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         CubeListBuilder cube = CubeListBuilder.create().texOffs(uv[0], uv[1])
                 .addBox(x, y, z, width, height, depth, new CubeDeformation(0.0F));
-        PartPose pose = PartPose.offsetAndRotation(
-                (origin[0] - groupPivot[0]) * MODEL_SCALE,
-                (groupPivot[1] - origin[1]) * MODEL_SCALE,
-                (origin[2] - groupPivot[2]) * MODEL_SCALE,
+
+        float cubeX = (origin[0] - groupPivot[0]) * MODEL_SCALE - parentPivotOffset[0];
+        float cubeY = (groupPivot[1] - origin[1]) * MODEL_SCALE - parentPivotOffset[1];
+        float cubeZ = (origin[2] - groupPivot[2]) * MODEL_SCALE - parentPivotOffset[2];
+        PartPose pose = PartPose.offsetAndRotation(cubeX, cubeY, cubeZ,
                 -Mth.DEG_TO_RAD * rotation[0],
                 Mth.DEG_TO_RAD * rotation[1],
                 -Mth.DEG_TO_RAD * rotation[2]);
-        parent.addOrReplaceChild("cube_" + uuid.replace("-", ""), cube, pose);
+        parent.addOrReplaceChild("cube_" + uuid.replace("-", "") + suffix, cube, pose);
     }
 
-    /**
-     * Stable material origins: mirror groups share the same atlas region.
-     * No per-cube random UV offsets, so panels cannot turn into patchwork.
-     */
     private static int[] textureOffset(String groupName) {
-        if ("bone2".equals(groupName)) { // brighter polished steel head cap and sensor crown
+        if ("bone2".equals(groupName)) {
             return new int[]{1024, 0};
         }
         if ("bone3".equals(groupName) || "bone4".equals(groupName)
-                || "bone12".equals(groupName) || "bone13".equals(groupName)) { // matching side appendages
+                || "bone12".equals(groupName) || "bone13".equals(groupName)) {
             return new int[]{0, 1024};
         }
-        if (groupName.equals("bone6") || groupName.equals("bone7") || groupName.equals("bone8")
-                || groupName.equals("bone9") || groupName.equals("bone10") || groupName.equals("bone11")) {
-            return new int[]{0, 0}; // all six legs share one seamless dark-steel material
+        if (isLegGroup(groupName)) {
+            return new int[]{0, 0};
         }
-        return new int[]{1024, 1024}; // central hull
+        return new int[]{1024, 1024};
     }
 
     private static float[] vector(JsonObject object, String property, float[] fallback) {
@@ -234,6 +440,21 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             return fallback;
         }
         return new float[]{values.get(0).getAsFloat(), values.get(1).getAsFloat(), values.get(2).getAsFloat()};
+    }
+
+    private static float sampleFootTerrain(TripodEntity entity, int legIndex) {
+        float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
+        float angle = yaw + legIndex * (Mth.TWO_PI / 6.0F);
+        int blockX = Mth.floor(entity.getX() + Mth.sin(angle) * CONTACT_RADIUS);
+        int blockZ = Mth.floor(entity.getZ() + Mth.cos(angle) * CONTACT_RADIUS);
+        BlockPos samplePos = new BlockPos(blockX, Mth.floor(entity.getY()), blockZ);
+        if (!entity.level().hasChunkAt(samplePos)) {
+            return 0.0F;
+        }
+
+        int surfaceY = entity.level().getHeight(
+                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
+        return Mth.clamp(surfaceY - (float) entity.getY(), -3.0F, 3.0F);
     }
 
     @Override
@@ -247,12 +468,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float walk = Mth.clamp(limbSwingAmount, 0.0F, 1.0F);
         float cycle = limbSwing * 0.48F;
         float idle = Mth.sin(ageInTicks * 0.035F);
-
-        // A towering, aquatic-feeling chassis rolls over the current support pair rather than bouncing like a horse.
         float slowSway = Mth.sin(ageInTicks * 0.018F);
+
         assembly.y = ROOT_Y + idle * 0.18F + (1.0F - Mth.cos(cycle * 3.0F)) * 0.42F * walk;
         assembly.xRot = (Mth.sin(cycle) * 0.035F + slowSway * 0.012F) * walk;
-        assembly.zRot = (Mth.sin(cycle * 0.5F) * 0.026F + Mth.sin(ageInTicks * 0.013F) * 0.008F);
+        assembly.zRot = Mth.sin(cycle * 0.5F) * 0.026F + Mth.sin(ageInTicks * 0.013F) * 0.008F;
 
         sensor.xRot = baseSensorX + headPitch * 0.0012F
                 + Mth.sin(ageInTicks * 0.021F) * (walk > 0.05F ? 0.035F : 0.06F);
@@ -266,7 +486,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 step += Mth.TWO_PI;
             }
 
-            // Each pair performs a long, deliberate three-beat step: planted load, recovery lift, reach, then a probing touchdown.
             final float stanceEnd = 4.05F;
             float stride;
             float lift;
@@ -285,7 +504,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 probe = touch * touch * (3.0F - 2.0F * touch);
             }
 
-            // When standing, the limbs still sample the air one after another like articulated feelers.
+            float terrainDelta = sampleFootTerrain(entity, i);
+            float contactWeight = 1.0F - walk * lift;
             float idleProbe = (1.0F - walk) * Math.max(0.0F,
                     Mth.sin(ageInTicks * 0.021F + i * 1.85F)) * 0.025F;
 
@@ -294,6 +514,17 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             legs[i].yRot = baseLegY[i] + LEG_SIDE_SIGN[i] * (0.035F + probe * 0.095F + idleProbe * 0.25F);
             legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * (lift * 0.39F + probe * 0.055F + idleProbe * 0.5F) * walk
                     + LEG_LIFT_SIGN[i] * idleProbe * 0.5F;
+
+            // The knee folds on lift-off; the ankle counter-rotates so the foot approaches the ground flat.
+            float terrainFlex = Mth.clamp(terrainDelta * 0.026F, -0.12F, 0.12F) * contactWeight;
+            float kneeFlex = walk * (lift * 0.30F + probe * 0.055F) + terrainFlex + idleProbe * 0.35F;
+            float kneeSide = walk * lift * 0.09F + terrainDelta * 0.010F * contactWeight;
+
+            knees[i].xRot = baseKneeX[i] + LEG_LIFT_SIGN[i] * kneeFlex;
+            knees[i].zRot = baseKneeZ[i] + LEG_SIDE_SIGN[i] * kneeSide;
+            feet[i].xRot = baseFootX[i] - LEG_LIFT_SIGN[i] * kneeFlex * 0.72F;
+            feet[i].zRot = baseFootZ[i] - LEG_SIDE_SIGN[i] * kneeSide * 0.62F;
+            feet[i].y = baseFootY[i] - terrainDelta * 16.0F * contactWeight;
         }
     }
 }
