@@ -1,0 +1,637 @@
+package com.makar.alien.entity;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+
+/**
+ * Surface graph navigation and planted-foot locomotion for the six-legged tripod.
+ *
+ * The body is advanced from the world-space anchors of the three supporting legs.
+ * The other tripod lifts, reaches a real collision surface, and becomes the next support set.
+ * Only loaded chunks are queried; this controller never force-loads terrain.
+ */
+public final class TripodSurfaceWalker {
+    private static final float[] FOOT_X = {-3.019F, 3.028F, 3.174F, -3.151F, -2.888F, 3.272F};
+    private static final float[] FOOT_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
+    private static final float[] PHASE = {Mth.PI, 0.0F, Mth.PI, 0.0F, 0.0F, Mth.PI};
+
+    private static final float STANCE_FRACTION = 0.68F;
+    private static final float STRIDE_LENGTH = 4.0F;
+    private static final float GAIT_RATE = Mth.TWO_PI / 86.0F;
+    private static final double MAX_STEP_UP = 7.0D;
+    private static final double MAX_STEP_DOWN = 6.0D;
+    private static final int MAX_SEARCH_NODES = 1800;
+    private static final int SURFACE_SCAN_UP = 8;
+    private static final int SURFACE_SCAN_DOWN = 6;
+
+    private final TripodEntity entity;
+    private final Vec3[] footAnchors = new Vec3[6];
+    private final Vec3[] swingStarts = new Vec3[6];
+    private final Vec3[] swingTargets = new Vec3[6];
+    private final boolean[] swinging = new boolean[6];
+    private boolean initialized;
+
+    private Vec3 destination;
+    private List<SurfaceNode> route = Collections.emptyList();
+    private int routeIndex;
+    private int routeCooldown;
+    private float gaitPhase;
+    private int stuckTicks;
+
+    public TripodSurfaceWalker(TripodEntity entity) {
+        this.entity = entity;
+    }
+
+    public void setDestination(Vec3 target) {
+        if (target == null) {
+            clearDestination();
+            return;
+        }
+        if (destination == null || destination.distanceToSqr(target) > 9.0D) {
+            destination = target;
+            route = Collections.emptyList();
+            routeIndex = 0;
+            routeCooldown = 0;
+        } else {
+            destination = target;
+        }
+    }
+
+    public void clearDestination() {
+        destination = null;
+        route = Collections.emptyList();
+        routeIndex = 0;
+        routeCooldown = 0;
+    }
+
+    public boolean isMoving() {
+        return destination != null && !route.isEmpty();
+    }
+
+    public void tick() {
+        if (entity.level().isClientSide || entity.isDeadOrDying()) {
+            return;
+        }
+
+        entity.getNavigation().stop();
+        entity.setNoGravity(true);
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.resetFallDistance();
+
+        if (!initialized) {
+            initializeFeet();
+        }
+
+        if (destination == null) {
+            return;
+        }
+
+        if (routeCooldown > 0) {
+            routeCooldown--;
+        }
+        if (route.isEmpty() || routeCooldown <= 0) {
+            rebuildRoute();
+            routeCooldown = 45;
+        }
+        if (route.isEmpty()) {
+            return;
+        }
+
+        Vec3 body = entity.position();
+        while (routeIndex < route.size() - 1) {
+            Vec3 node = route.get(routeIndex).center();
+            if (horizontalDistanceSqr(body, node) > 2.25D || Math.abs(body.y - node.y) > 1.8D) {
+                break;
+            }
+            routeIndex++;
+        }
+
+        Vec3 waypoint = route.get(Math.min(routeIndex, route.size() - 1)).center();
+        Vec3 heading = new Vec3(waypoint.x - body.x, 0.0D, waypoint.z - body.z);
+        if (heading.lengthSqr() < 0.01D) {
+            heading = new Vec3(destination.x - body.x, 0.0D, destination.z - body.z);
+        }
+        if (heading.lengthSqr() > 0.0001D) {
+            heading = heading.normalize();
+            float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
+            float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
+            entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -2.8F, 2.8F));
+            entity.setYHeadRot(entity.getYRot());
+        }
+
+        gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
+        updateFootCycle(waypoint.y);
+        Vec3 supportedBody = calculateBodyFromSupport();
+        if (supportedBody == null) {
+            stuckTicks++;
+            if (stuckTicks > 20) {
+                routeCooldown = 0;
+                stuckTicks = 0;
+            }
+            return;
+        }
+
+        Vec3 current = entity.position();
+        double dx = supportedBody.x - current.x;
+        double dz = supportedBody.z - current.z;
+        double dy = supportedBody.y - current.y;
+
+        // A planted stance triangle advances the body continuously. Vertical movement is
+        // deliberately slower, so climbing happens as a sequence of deliberate foot placements.
+        double moveX = Mth.clamp(dx * 0.34D, -0.13D, 0.13D);
+        double moveZ = Mth.clamp(dz * 0.34D, -0.13D, 0.13D);
+        double moveY = Mth.clamp(dy * 0.22D, -0.075D, 0.095D);
+        Vec3 next = current.add(moveX, moveY, moveZ);
+
+        if (isBodyClearAt(next.x, next.y, next.z)) {
+            entity.setPos(next.x, next.y, next.z);
+            entity.resetFallDistance();
+            stuckTicks = 0;
+        } else {
+            stuckTicks++;
+            if (stuckTicks >= 5) {
+                routeCooldown = 0;
+                stuckTicks = 0;
+            }
+        }
+
+        if (horizontalDistanceSqr(entity.position(), destination) < 6.25D
+                && Math.abs(entity.getY() - destination.y) < 3.0D) {
+            clearDestination();
+        }
+    }
+
+    private void initializeFeet() {
+        double baseX = entity.getX();
+        double baseZ = entity.getZ();
+        double baseY = entity.getY();
+
+        SurfaceNode centerSurface = nearestSurface(Mth.floor(baseX), Mth.floor(baseZ), baseY);
+        if (centerSurface != null && Math.abs(centerSurface.y() - baseY) <= 5.0D) {
+            entity.setPos(baseX, centerSurface.y(), baseZ);
+            baseY = centerSurface.y();
+        }
+
+        for (int i = 0; i < footAnchors.length; i++) {
+            Vec3 offset = rotatedFootOffset(i, 0.0F);
+            double x = baseX + offset.x;
+            double z = baseZ + offset.z;
+            footAnchors[i] = sampleLandingSurface(x, z, baseY);
+            if (footAnchors[i] == null) {
+                footAnchors[i] = new Vec3(x, baseY, z);
+            }
+            swingStarts[i] = footAnchors[i];
+            swingTargets[i] = footAnchors[i];
+        }
+        initialized = true;
+    }
+
+    private void updateFootCycle(double preferredLandingY) {
+        boolean[] nowSwinging = new boolean[6];
+        boolean[] enteringSwing = new boolean[6];
+        boolean[] landing = new boolean[6];
+        float[] phaseProgress = new float[6];
+        float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
+
+        for (int i = 0; i < 6; i++) {
+            float phase = (gaitPhase + PHASE[i]) % Mth.TWO_PI;
+            if (phase < 0.0F) {
+                phase += Mth.TWO_PI;
+            }
+            nowSwinging[i] = phase >= stanceEnd;
+            phaseProgress[i] = nowSwinging[i]
+                    ? (phase - stanceEnd) / (Mth.TWO_PI - stanceEnd)
+                    : phase / stanceEnd;
+            enteringSwing[i] = nowSwinging[i] && !swinging[i];
+            landing[i] = !nowSwinging[i] && swinging[i];
+        }
+
+        // A completed swing locks its sole onto the actual sampled collision surface.
+        for (int i = 0; i < 6; i++) {
+            if (landing[i]) {
+                footAnchors[i] = swingTargets[i];
+                entity.onFootPlant(BlockPos.containing(
+                        footAnchors[i].x, footAnchors[i].y - 0.02D, footAnchors[i].z));
+            }
+        }
+
+        Vec3 supportBody = calculateBodyFromSupport(nowSwinging, phaseProgress);
+        if (supportBody == null) {
+            supportBody = entity.position();
+        }
+
+        for (int i = 0; i < 6; i++) {
+            if (enteringSwing[i]) {
+                swingStarts[i] = footAnchors[i];
+                Vec3 baseOffset = rotatedFootOffset(i, 0.0F);
+                float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
+                Vec3 forward = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
+                Vec3 proposed = supportBody.add(baseOffset).add(forward.scale(STRIDE_LENGTH * 0.90D));
+                swingTargets[i] = sampleLandingSurface(proposed.x, proposed.z, preferredLandingY);
+                if (swingTargets[i] == null) {
+                    swingTargets[i] = new Vec3(proposed.x, supportBody.y, proposed.z);
+                }
+            }
+
+            if (nowSwinging[i]) {
+                float t = phaseProgress[i];
+                float eased = t * t * (3.0F - 2.0F * t);
+                Vec3 start = swingStarts[i];
+                Vec3 end = swingTargets[i];
+                Vec3 interpolated = start.lerp(end, eased);
+                double lift = Math.sin(t * Math.PI) * 0.85D;
+                footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
+            }
+            swinging[i] = nowSwinging[i];
+        }
+    }
+
+    private Vec3 calculateBodyFromSupport() {
+        boolean[] support = new boolean[6];
+        float[] progress = new float[6];
+        float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
+        for (int i = 0; i < 6; i++) {
+            float phase = (gaitPhase + PHASE[i]) % Mth.TWO_PI;
+            if (phase < 0.0F) {
+                phase += Mth.TWO_PI;
+            }
+            support[i] = phase < stanceEnd;
+            progress[i] = phase / stanceEnd;
+        }
+        return calculateBodyFromSupport(support, progress);
+    }
+
+    private Vec3 calculateBodyFromSupport(boolean[] support, float[] progress) {
+        double sumX = 0.0D;
+        double sumY = 0.0D;
+        double sumZ = 0.0D;
+        int count = 0;
+
+        for (int i = 0; i < 6; i++) {
+            if (!support[i] || footAnchors[i] == null) {
+                continue;
+            }
+
+            // During stance, the foot stays fixed in world space while the hip passes over it.
+            float strideLocalZ = -STRIDE_LENGTH * 0.5F + progress[i] * STRIDE_LENGTH;
+            Vec3 offset = rotatedFootOffset(i, strideLocalZ);
+            sumX += footAnchors[i].x - offset.x;
+            sumY += footAnchors[i].y;
+            sumZ += footAnchors[i].z - offset.z;
+            count++;
+        }
+
+        if (count == 0) {
+            return null;
+        }
+        return new Vec3(sumX / count, sumY / count, sumZ / count);
+    }
+
+    private Vec3 rotatedFootOffset(int index, float strideLocalZ) {
+        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(renderYaw);
+        float sin = Mth.sin(renderYaw);
+        float localZ = FOOT_Z[index] + strideLocalZ;
+        return new Vec3(
+                cos * FOOT_X[index] + sin * localZ,
+                0.0D,
+                -sin * FOOT_X[index] + cos * localZ
+        );
+    }
+
+    private Vec3 sampleLandingSurface(double x, double z, double preferredY) {
+        Level level = entity.level();
+        int centerX = Mth.floor(x);
+        int centerZ = Mth.floor(z);
+        int centerY = Mth.floor(preferredY);
+        double bestScore = Double.MAX_VALUE;
+        Vec3 best = null;
+
+        for (int by = centerY - SURFACE_SCAN_DOWN; by <= centerY + SURFACE_SCAN_UP; by++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockPos pos = new BlockPos(centerX + dx, by, centerZ + dz);
+                    if (!level.hasChunkAt(pos)) {
+                        continue;
+                    }
+                    BlockState state = level.getBlockState(pos);
+                    VoxelShape shape = state.getCollisionShape(level, pos);
+                    if (shape.isEmpty()) {
+                        continue;
+                    }
+                    AABB bounds = shape.bounds();
+                    if (bounds.maxY <= 0.02D) {
+                        continue;
+                    }
+
+                    double surfaceY = by + bounds.maxY;
+                    if (surfaceY - preferredY > 7.5D || preferredY - surfaceY > 6.0D) {
+                        continue;
+                    }
+                    double surfaceX = pos.getX() + Mth.clamp(x - pos.getX(), bounds.minX, bounds.maxX);
+                    double surfaceZ = pos.getZ() + Mth.clamp(z - pos.getZ(), bounds.minZ, bounds.maxZ);
+                    double offX = surfaceX - x;
+                    double offZ = surfaceZ - z;
+                    double horizontalSqr = offX * offX + offZ * offZ;
+                    if (horizontalSqr > 1.05D) {
+                        continue;
+                    }
+
+                    double score = horizontalSqr * 3.5D + Math.abs(surfaceY - preferredY) * 0.22D;
+                    if ((state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES))
+                            && surfaceY > preferredY + 0.25D) {
+                        score -= 0.18D;
+                    }
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = new Vec3(surfaceX, surfaceY, surfaceZ);
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private SurfaceNode nearestSurface(int x, int z, double referenceY) {
+        List<SurfaceNode> candidates = surfacesAt(x, z, referenceY);
+        return candidates.stream().min(Comparator.comparingDouble(node -> {
+            double dy = Math.abs(node.y() - referenceY);
+            return dy * 2.0D;
+        })).orElse(null);
+    }
+
+    private List<SurfaceNode> surfacesAt(int x, int z, double referenceY) {
+        Level level = entity.level();
+        List<SurfaceNode> result = new ArrayList<>();
+        int firstY = Math.max(level.getMinBuildHeight(), Mth.floor(referenceY) - SURFACE_SCAN_DOWN);
+        int lastY = Math.min(level.getMaxBuildHeight() - 1, Mth.floor(referenceY) + SURFACE_SCAN_UP);
+
+        for (int by = firstY; by <= lastY; by++) {
+            BlockPos pos = new BlockPos(x, by, z);
+            if (!level.hasChunkAt(pos)) {
+                continue;
+            }
+            BlockState state = level.getBlockState(pos);
+            VoxelShape shape = state.getCollisionShape(level, pos);
+            if (shape.isEmpty()) {
+                continue;
+            }
+            AABB bounds = shape.bounds();
+            if (bounds.maxY <= 0.02D
+                    || bounds.minX > 0.5D || bounds.maxX < 0.5D
+                    || bounds.minZ > 0.5D || bounds.maxZ < 0.5D) {
+                continue;
+            }
+            double surfaceY = by + bounds.maxY;
+            if (Math.abs(surfaceY - referenceY) > 8.5D) {
+                continue;
+            }
+            if (!bodyClearAt(x + 0.5D, surfaceY, z + 0.5D)) {
+                continue;
+            }
+            result.add(new SurfaceNode(x, (int) Math.round(surfaceY * 16.0D), z));
+        }
+        return result;
+    }
+
+    private boolean bodyClearAt(double x, double y, double z) {
+        // The visible machine is enormous, but its physical core is a compact service chassis.
+        // Leaves are intentionally non-blocking so the legs can move through a canopy.
+        AABB body = new AABB(x - 0.92D, y + 0.04D, z - 0.92D,
+                x + 0.92D, y + 3.25D, z + 0.92D);
+        int minX = Mth.floor(body.minX);
+        int minY = Mth.floor(body.minY);
+        int minZ = Mth.floor(body.minZ);
+        int maxX = Mth.floor(body.maxX);
+        int maxY = Mth.floor(body.maxY);
+        int maxZ = Mth.floor(body.maxZ);
+
+        for (BlockPos pos : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
+            if (!entity.level().hasChunkAt(pos)) {
+                return false;
+            }
+            BlockState state = entity.level().getBlockState(pos);
+            if (state.is(BlockTags.LEAVES)) {
+                continue;
+            }
+            VoxelShape shape = state.getCollisionShape(entity.level(), pos);
+            if (shape.isEmpty()) {
+                continue;
+            }
+            for (AABB local : shape.toAabbs()) {
+                if (body.intersects(local.move(pos.getX(), pos.getY(), pos.getZ()))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private boolean isBodyClearAt(double x, double y, double z) {
+        return bodyClearAt(x, y, z);
+    }
+
+    private void rebuildRoute() {
+        if (destination == null) {
+            route = Collections.emptyList();
+            return;
+        }
+
+        int startX = Mth.floor(entity.getX());
+        int startZ = Mth.floor(entity.getZ());
+        SurfaceNode start = nearestSurface(startX, startZ, entity.getY());
+        if (start == null) {
+            // Search a small ring if the spawn point is beside a ledge or on a non-full block.
+            double best = Double.MAX_VALUE;
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    SurfaceNode candidate = nearestSurface(startX + dx, startZ + dz, entity.getY());
+                    if (candidate == null) {
+                        continue;
+                    }
+                    double score = Math.abs(dx) + Math.abs(dz) + Math.abs(candidate.y() - entity.getY()) * 1.5D;
+                    if (score < best) {
+                        best = score;
+                        start = candidate;
+                    }
+                }
+            }
+        }
+
+        SurfaceNode goal = findGoalSurface(destination);
+        if (start == null || goal == null) {
+            route = Collections.emptyList();
+            return;
+        }
+
+        route = findPath(start, goal);
+        routeIndex = route.size() > 1 ? 1 : 0;
+    }
+
+    private SurfaceNode findGoalSurface(Vec3 target) {
+        int baseX = Mth.floor(target.x);
+        int baseZ = Mth.floor(target.z);
+        SurfaceNode best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                for (SurfaceNode candidate : surfacesAt(baseX + dx, baseZ + dz, target.y)) {
+                    double centerX = candidate.x + 0.5D;
+                    double centerZ = candidate.z + 0.5D;
+                    double horizontal = Math.sqrt((centerX - target.x) * (centerX - target.x)
+                            + (centerZ - target.z) * (centerZ - target.z));
+                    double vertical = Math.abs(candidate.y() - target.y);
+                    double score = horizontal + vertical * 0.42D;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = candidate;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private List<SurfaceNode> findPath(SurfaceNode start, SurfaceNode goal) {
+        PriorityQueue<QueueEntry> open = new PriorityQueue<>(Comparator.comparingDouble(entry -> entry.f));
+        Map<SurfaceNode, Double> cost = new HashMap<>();
+        Map<SurfaceNode, SurfaceNode> previous = new HashMap<>();
+        open.add(new QueueEntry(start, heuristic(start, goal)));
+        cost.put(start, 0.0D);
+
+        SurfaceNode reached = null;
+        int visited = 0;
+        int[][] directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!open.isEmpty() && visited < MAX_SEARCH_NODES) {
+            QueueEntry currentEntry = open.poll();
+            SurfaceNode current = currentEntry.node;
+            double currentCost = cost.getOrDefault(current, Double.MAX_VALUE);
+            if (currentEntry.g > currentCost + 0.0001D) {
+                continue;
+            }
+            if (current.equals(goal)) {
+                reached = current;
+                break;
+            }
+            visited++;
+
+            for (int[] direction : directions) {
+                int nextX = current.x + direction[0];
+                int nextZ = current.z + direction[1];
+                for (SurfaceNode next : surfacesAt(nextX, nextZ, current.y())) {
+                    double rise = next.y() - current.y();
+                    if (rise > MAX_STEP_UP || rise < -MAX_STEP_DOWN) {
+                        continue;
+                    }
+                    double stepCost = 1.0D + Math.abs(rise) * 0.72D;
+                    BlockState support = entity.level().getBlockState(
+                            new BlockPos(next.x, Mth.floor(next.y() - 0.01D), next.z));
+                    if (support.is(BlockTags.LEAVES)) {
+                        stepCost += 0.06D;
+                    }
+                    double tentative = currentCost + stepCost;
+                    if (tentative + 0.0001D < cost.getOrDefault(next, Double.MAX_VALUE)) {
+                        cost.put(next, tentative);
+                        previous.put(next, current);
+                        open.add(new QueueEntry(next, tentative + heuristic(next, goal), tentative));
+                    }
+                }
+            }
+        }
+
+        if (reached == null) {
+            return Collections.emptyList();
+        }
+
+        List<SurfaceNode> result = new ArrayList<>();
+        SurfaceNode cursor = reached;
+        result.add(cursor);
+        while (!cursor.equals(start)) {
+            cursor = previous.get(cursor);
+            if (cursor == null) {
+                return Collections.emptyList();
+            }
+            result.add(cursor);
+        }
+        Collections.reverse(result);
+        return result;
+    }
+
+    private static double heuristic(SurfaceNode from, SurfaceNode to) {
+        double dx = from.x - to.x;
+        double dz = from.z - to.z;
+        return Math.sqrt(dx * dx + dz * dz) + Math.abs(from.y() - to.y()) * 0.72D;
+    }
+
+    private static double horizontalDistanceSqr(Vec3 first, Vec3 second) {
+        double dx = first.x - second.x;
+        double dz = first.z - second.z;
+        return dx * dx + dz * dz;
+    }
+
+    private static final class SurfaceNode {
+        private final int x;
+        private final int y16;
+        private final int z;
+
+        private SurfaceNode(int x, int y16, int z) {
+            this.x = x;
+            this.y16 = y16;
+            this.z = z;
+        }
+
+        private double y() {
+            return y16 / 16.0D;
+        }
+
+        private Vec3 center() {
+            return new Vec3(x + 0.5D, y(), z + 0.5D);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof SurfaceNode)) return false;
+            SurfaceNode node = (SurfaceNode) other;
+            return x == node.x && y16 == node.y16 && z == node.z;
+        }
+
+        @Override
+        public int hashCode() {
+            int result = Integer.hashCode(x);
+            result = 31 * result + Integer.hashCode(y16);
+            result = 31 * result + Integer.hashCode(z);
+            return result;
+        }
+    }
+
+    private static final class QueueEntry {
+        private final SurfaceNode node;
+        private final double f;
+        private final double g;
+
+        private QueueEntry(SurfaceNode node, double f) {
+            this(node, f, 0.0D);
+        }
+
+        private QueueEntry(SurfaceNode node, double f, double g) {
+            this.node = node;
+            this.f = f;
+            this.g = g;
+        }
+    }
+}
