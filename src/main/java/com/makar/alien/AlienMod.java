@@ -3,11 +3,15 @@ package com.makar.alien;
 import com.makar.alien.entity.TripodEntity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
+import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -40,10 +44,18 @@ public final class AlienMod {
         ITEMS.register(modBus);
         modBus.addListener(this::createEntityAttributes);
         modBus.addListener(this::addCreativeTabItems);
+        modBus.addListener(this::registerSpawnPlacements);
     }
 
     private void createEntityAttributes(EntityAttributeCreationEvent event) {
         event.put(TRIPOD.get(), TripodEntity.createAttributes().build());
+    }
+
+    private void registerSpawnPlacements(SpawnPlacementRegisterEvent event) {
+        event.register(TRIPOD.get(), SpawnPlacements.Type.ON_GROUND,
+                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                Monster::checkMonsterSpawnRules,
+                SpawnPlacementRegisterEvent.Operation.REPLACE);
     }
 
     private void addCreativeTabItems(BuildCreativeModeTabContentsEvent event) {
