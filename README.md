@@ -7,7 +7,8 @@
 - Forge 47.2.0
 - Java 17
 - Spawn command: `/summon alien:tripod`
-- The entity inherits from Minecraft's `IronGolem` class so compatible material systems can recognise it as a golem.
+- The entity inherits from Minecraft's `IronGolem` class and uses the same `MobCategory.MISC` category as the vanilla iron golem, so it is not registered as a hostile monster.
+- To make every Visceral part bloodless, open `K → Mobs and weapons`, select `alien:tripod`, and set the head, body, and all six legs to the `Metal` material. On old Visceral profiles, also turn `Limb loss` and `Dismemberment` off; those two values may persist from an older config.
 - It follows nearby players at a measured distance and does not attack them.
 
 ## Model skeleton and movement
@@ -19,9 +20,7 @@
 ## Mechanical sound design
 - The build generates original long-range horn, heavy metallic steps, servo movement, metallic impact and shutdown sounds as Vorbis OGG resources. These are original mod sounds, not audio extracted from the film.
 - GitHub Actions installs ffmpeg and the Python audio-generation dependencies before packaging the mod.
-- These are original mod sounds, not audio extracted from the film.
-
-## Visceral compatibility
+\n## Visceral compatibility
 - The entity now extends `IronGolem` so Visceral can recognise it through the golem class rather than treating it as an ordinary flesh-based monster.
 - The `visceral:no_ragdoll` tag is not used; the corpse remains enabled.
 - Visceral 1.1.2 keeps existing limb-loss config values. If an old profile still has limb loss enabled, turn **Limb loss** and **Dismemberment** off in its K menu. The torso now directly parents all six legs, so their ragdoll skeleton does not depend on the removed wrapper bone.
