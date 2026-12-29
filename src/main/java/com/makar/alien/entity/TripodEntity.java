@@ -3,6 +3,9 @@ package com.makar.alien.entity;
 import com.makar.alien.AlienMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
@@ -30,6 +33,10 @@ public final class TripodEntity extends IronGolem {
     private static final double PLAYER_SEARCH_RANGE = 144.0D;
     private static final double STOP_DISTANCE = 13.0D;
     private static final double STOP_DISTANCE_SQR = STOP_DISTANCE * STOP_DISTANCE;
+    private static final EntityDataAccessor<Float> DATA_GAIT_PHASE =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Boolean> DATA_WALKING =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BOOLEAN);
     private int hornCooldown = 20 * 18;
     private int stepCounter;
     private final TripodSurfaceWalker surfaceWalker = new TripodSurfaceWalker(this);
@@ -39,6 +46,26 @@ public final class TripodEntity extends IronGolem {
         this.xpReward = 28;
         // The visible model is much taller than its compact physical chassis.
         this.setMaxUpStep(1.0F);
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        this.entityData.define(DATA_GAIT_PHASE, 0.0F);
+        this.entityData.define(DATA_WALKING, false);
+    }
+
+    public float getWalkerGaitPhase() {
+        return this.entityData.get(DATA_GAIT_PHASE);
+    }
+
+    public boolean isWalkerMoving() {
+        return this.entityData.get(DATA_WALKING);
+    }
+
+    void setWalkerMotion(float phase, boolean moving) {
+        this.entityData.set(DATA_GAIT_PHASE, phase);
+        this.entityData.set(DATA_WALKING, moving);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
