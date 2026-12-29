@@ -60,13 +60,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         this.root = root;
         this.assembly = root.getChild("bb_model");
         ModelPart skeleton = assembly.getChild("bone");
-        ModelPart legAssembly = skeleton.getChild("bone5");
         this.sensor = skeleton.getChild("bone2");
         this.leftSide = skeleton.getChild("bone3");
         this.rightSide = skeleton.getChild("bone4");
 
         for (int i = 0; i < LEG_NAMES.length; i++) {
-            legs[i] = legAssembly.getChild(LEG_NAMES[i]);
+            // bone5 is flattened into the body because its pivot is exactly the same as bone.
+            // Every leg is now a direct child of the main chassis in the ragdoll skeleton.
+            legs[i] = skeleton.getChild(LEG_NAMES[i]);
 
             // The new uploaded model already contains the longer leg geometry; do not stretch it again.
             baseLegX[i] = legs[i].xRot;
@@ -140,8 +141,27 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 -Mth.DEG_TO_RAD * rotation[0],
                 Mth.DEG_TO_RAD * rotation[1],
                 -Mth.DEG_TO_RAD * rotation[2]);
-        PartDefinition part = parent.addOrReplaceChild(name, CubeListBuilder.create(), pose);
+        // bone5 is only a redundant zero-rotation wrapper around the torso and all six legs.
+        // Its origin exactly matches bone, so flattening it preserves every world-space vertex
+        // while making the six leg bones direct descendants of the torso for ragdoll systems.
+        if (!rootGroup && "bone5".equals(name)
+                && Math.abs(pivot[0] - parentPivot[0]) < 0.0001F
+                && Math.abs(pivot[1] - parentPivot[1]) < 0.0001F
+                && Math.abs(pivot[2] - parentPivot[2]) < 0.0001F
+                && Math.abs(rotation[0]) < 0.0001F
+                && Math.abs(rotation[1]) < 0.0001F
+                && Math.abs(rotation[2]) < 0.0001F) {
+            addGroupChildren(node, parent, pivot, groups, elements);
+            return parent;
+        }
 
+        PartDefinition part = parent.addOrReplaceChild(name, CubeListBuilder.create(), pose);
+        addGroupChildren(node, part, pivot, groups, elements);
+        return part;
+    }
+
+    private static void addGroupChildren(JsonObject node, PartDefinition part, float[] pivot,
+                                         Map<String, JsonObject> groups, Map<String, JsonObject> elements) {
         for (JsonElement child : node.getAsJsonArray("children")) {
             if (child.isJsonPrimitive()) {
                 String elementId = child.getAsString();
@@ -152,12 +172,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 if (element.has("visibility") && !element.get("visibility").getAsBoolean()) {
                     continue;
                 }
-                addCube(part, name, pivot, element);
+                addCube(part, node.get("name") != null ? node.get("name").getAsString() : "bone5", pivot, element);
             } else if (child.isJsonObject()) {
                 addGroup(child.getAsJsonObject(), part, pivot, false, groups, elements);
             }
         }
-        return part;
     }
 
     private static void addCube(PartDefinition parent, String groupName, float[] groupPivot, JsonObject element) {
@@ -224,7 +243,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
         float walk = Mth.clamp(limbSwingAmount, 0.0F, 1.0F);
-        float cycle = limbSwing * 0.65F;
+        float cycle = limbSwing * 0.72F;
         float idle = Mth.sin(ageInTicks * 0.035F);
 
         // A small chassis counter-bob makes the legs look load-bearing without pulling the planted feet far off the floor.
@@ -238,16 +257,35 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         rightSide.zRot = baseRightZ - Mth.sin(ageInTicks * 0.07F) * 0.012F;
 
         for (int i = 0; i < legs.length; i++) {
-            float step = cycle + LEG_PHASE[i];
-            float swing = Mth.sin(step);
-            // Exactly half of the legs are in the lifted recovery phase at once; the other tripod supports the body.
-            float lift = Math.max(0.0F, Mth.cos(step));
+            float step = (cycle + LEG_PHASE[i]) % Mth.TWO_PI;
+            if (step < 0.0F) {
+                step += Mth.TWO_PI;
+            }
 
-            // Each of the six source bones moves independently: long fore/aft stride, slight outward sweep,
-            // and a deliberate lift on recovery. The opposite diagonal tripod remains in its planted phase.
-            legs[i].xRot = baseLegX[i] + swing * 0.19F * walk;
-            legs[i].yRot = baseLegY[i] + swing * LEG_SIDE_SIGN[i] * 0.055F * walk;
-            legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * lift * 0.38F * walk;
+            // Two diagonal tripods alternate. Each foot spends most of its cycle in planted stance,
+            // then lifts, reaches forward and makes a small probing motion before touching down.
+            final float stanceEnd = 4.18F; // about two thirds of the cycle
+            float stride;
+            float lift;
+            float probe;
+            if (step < stanceEnd) {
+                float stance = step / stanceEnd;
+                stride = 0.26F - stance * 0.52F;
+                lift = Mth.sin(stance * Mth.PI) * 0.012F;
+                probe = 0.0F;
+            } else {
+                float swing = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
+                float eased = swing * swing * (3.0F - 2.0F * swing);
+                stride = -0.26F + eased * 0.52F;
+                lift = Mth.sin(swing * Mth.PI);
+                float touch = Mth.clamp((swing - 0.68F) / 0.32F, 0.0F, 1.0F);
+                probe = touch * touch * (3.0F - 2.0F * touch);
+            }
+
+            // Separate axes give every feeler its own forward reach, outward search and downward plant.
+            legs[i].xRot = baseLegX[i] + (stride * 0.34F + probe * 0.055F) * walk;
+            legs[i].yRot = baseLegY[i] + LEG_SIDE_SIGN[i] * (0.025F + probe * 0.075F) * walk;
+            legs[i].zRot = baseLegZ[i] + LEG_LIFT_SIGN[i] * (lift * 0.24F + probe * 0.035F) * walk;
         }
     }
 }

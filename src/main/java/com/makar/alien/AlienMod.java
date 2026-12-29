@@ -4,7 +4,9 @@ import com.makar.alien.entity.TripodEntity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.SpawnPlacements;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.common.ForgeSpawnEggItem;
@@ -27,6 +29,19 @@ public final class AlienMod {
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MODID);
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
+    public static final DeferredRegister<SoundEvent> SOUND_EVENTS =
+            DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, MODID);
+
+    public static final RegistryObject<SoundEvent> TRIPOD_HORN = registerSound("tripod_horn");
+    public static final RegistryObject<SoundEvent> TRIPOD_STEP = registerSound("tripod_step");
+    public static final RegistryObject<SoundEvent> TRIPOD_SERVO = registerSound("tripod_servo");
+    public static final RegistryObject<SoundEvent> TRIPOD_HIT = registerSound("tripod_hit");
+    public static final RegistryObject<SoundEvent> TRIPOD_SHUTDOWN = registerSound("tripod_shutdown");
+
+    private static RegistryObject<SoundEvent> registerSound(String name) {
+        return SOUND_EVENTS.register(name, () ->
+                SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, name)));
+    }
 
     // The visible legs span widely, but the collision core is intentionally narrow so players can approach and pass between them.
     public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
@@ -44,6 +59,7 @@ public final class AlienMod {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         ENTITY_TYPES.register(modBus);
         ITEMS.register(modBus);
+        SOUND_EVENTS.register(modBus);
         modBus.addListener(this::createEntityAttributes);
         modBus.addListener(this::addCreativeTabItems);
         modBus.addListener(this::registerSpawnPlacements);
@@ -56,7 +72,7 @@ public final class AlienMod {
     private void registerSpawnPlacements(SpawnPlacementRegisterEvent event) {
         event.register(TRIPOD.get(), SpawnPlacements.Type.ON_GROUND,
                 Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                Monster::checkMonsterSpawnRules,
+                Mob::checkMobSpawnRules,
                 SpawnPlacementRegisterEvent.Operation.REPLACE);
     }
 

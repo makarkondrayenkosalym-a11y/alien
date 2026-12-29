@@ -1,30 +1,29 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.2.2
+**Version:** 1.2.3
 
 ## Game setup
 - Minecraft 1.20.1
 - Forge 47.2.0
 - Java 17
 - Spawn command: `/summon alien:tripod`
-- Creative spawn egg: Spawn Eggs tab
-- Entity collision box: 2.0 × 17.0 blocks (narrow central hitbox)
+- The entity inherits from Minecraft's `IronGolem` class so compatible material systems can recognise it as a golem.
+- It follows nearby players at a measured distance and does not attack them.
 
-## Uploaded Blockbench model
-- Runtime geometry is loaded from the exact user-supplied `model-source/exxe.bbmodel`; it is not reconstructed from placeholder cubes.
-- The model contains 112 cube elements and 13 groups, including the six authored leg groups and two additional side-appendage groups.
-- The importer preserves group hierarchy, pivots, cube rotations, and source geometry, converting Blockbench Y-up coordinates to Minecraft Y-down coordinates.
-- The lower foot plane is calculated at 132.67 model units. The root offset now also compensates for Minecraft's standard `LivingEntityRenderer` translation of 1.501 blocks, which caused the previous model to float.
+## Model skeleton and movement
+- Uses the exact user-supplied `model-source/exxe.bbmodel` with 112 cube elements and 13 groups.
+- The redundant `bone5` wrapper is flattened into the main torso because the two pivots and rotations are identical. All six leg bones are now direct children of the torso bone, preserving world-space geometry while improving ragdoll attachment.
+- Six-leg movement alternates diagonal tripod support sets. Each leg has its own stance, lift, reach, outward sweep and a small touchdown probe. This is a bone-driven approximation rather than terrain-raycast inverse kinematics.
+- Collision box remains narrow so the player can approach between the legs.
 
-## Materials and movement
-- A 2048×2048 opaque metal atlas is generated at build time.
-- The head uses a brighter polished titanium finish with broad soft reflections and fine directional brushing; harsh repeated plate grids and noisy random patches have been removed.
-- Legs, side panels, and the central chassis use coordinated graphite, satin steel, and dark gunmetal finishes.
-- The six legs now use an alternating diagonal tripod gait. Each authored leg has its own recovery lift and fore/aft swing, with a restrained chassis counter-bob.
-- Ravager/Warden sounds remain disabled.
+## Mechanical sound design
+- Includes original synthesized long-range horn, heavy metallic steps, servo movement, metallic impact and shutdown sounds.
+- These are original mod sounds, not audio extracted from the film.
 
 ## Visceral compatibility
-- The previous `visceral:no_ragdoll` tag has been removed. That tag explicitly suppresses both ragdolls and gore, so it prevented the tripod from leaving a physical body. Visceral can now process its death normally.
+- The entity now extends `IronGolem` so Visceral can recognise it through the golem class rather than treating it as an ordinary flesh-based monster.
+- The `visceral:no_ragdoll` tag is not used; the corpse remains enabled.
+- Visceral 1.1.2 keeps existing limb-loss config values. If an old profile still has limb loss enabled, turn **Limb loss** and **Dismemberment** off in its K menu. The torso now directly parents all six legs, so their ragdoll skeleton does not depend on the removed wrapper bone.
 
 ## Build
-GitHub Actions runs `gradle --no-daemon build` on Java 17 and uploads `Alien-Hexapod-1.2.2`. The generated texture is included in the JAR at `assets/alien/textures/entity/tripod.png`.
+GitHub Actions runs `gradle --no-daemon build` on Java 17 and uploads `Alien-Hexapod-1.2.3`.
