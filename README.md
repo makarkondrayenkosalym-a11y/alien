@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.6.0
+**Version:** 1.7.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -12,13 +12,13 @@
 - Visual model scale: 9.0×. The rendered walker is roughly 36 blocks tall. Its registered selection/collision bounds now cover a 12-block-wide × 36-block-tall silhouette, replacing the old 2.2 × 3.6 core that made the visible legs and upper body impossible to target consistently.
 
 ## Articulated movement
-- Each authored leg assembly uses four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an added second independently animated knee joint; the current film-style rig renders and animates one selected three-leg tripod.
+- The supplied exxxe.bbmodel contains exactly three articulated leg groups. Each receives four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an independently animated second knee joint.
 - Registered Forge's normal entity-gravity attribute (0.08) in the custom attribute supplier; this prevents the null-gravity ticking crash on Forge 1.20.1.
 - The original long metallic beam in each leg is split into four continuous rigid pieces. The split pivots are calculated through the beam's original Blockbench rotation, so the neutral pose preserves the uploaded model's geometry.
 - Each leg's root pivot is recentered on the actual upper end of its long strut. The part offset and child cube offsets are shifted together, keeping the resting model in the same position while making hip rotation act from the correct joint instead of an arbitrary Blockbench group origin.
 - Knee and ankle rotate in opposition during lift-off and landing. Small mechanical hubs cover the new hinge points.
 - The current film-style gait uses three active legs in a 120-degree travelling wave, with a long planted sweep, a high lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
-- Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis now visibly transfers its weight from one planted tripod to the other, rolling toward the loaded legs while the foot IK keeps the soles anchored.
+- Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis transfers its weight onto the two planted feet while the third leg reaches, and the foot IK keeps each sole anchored.
 - While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 7.5 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
 - A dedicated 3D surface graph searches loaded block collision tops, including ordinary terrain, logs and leaves. The pathfinder can link connected surfaces with rises up to 7 blocks and drops up to 6 blocks; it prefers safe clearances for the compact chassis and does not load new chunks.
 - Locomotion is driven by three persistent world-space foot anchors. Two planted legs hold the chassis while the third lifts, reaches forward, samples a real collision top and locks onto it before the next leg begins its swing.
@@ -39,7 +39,7 @@
 - Each leg now has a hip, primary knee, secondary knee/hock and ankle pivot; the added hock has its own bearing collar and moves as a true child joint.
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
-- Swing feet rise up to 1.25 blocks in a long, eased recovery arc, giving the machine a high, deliberate heavy step rather than a short insect-like shuffle.
+- Swing feet rise through a 3.25-block eased recovery arc, giving the machine a high, deliberate heavy step rather than a short insect-like shuffle.
 - The three-leg travelling wave remains synchronized with the server gait phase; unsupported landing points are never invented.
 
 ## Independent sensor tracking and heavy turning
@@ -55,8 +55,8 @@
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
 - The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
-## Cinematic three-leg tripod gait (1.6.0)
-- The six authored leg groups are reduced to a well-spaced three-leg triangle (front-right, middle-left, rear-right); the other three are hidden and excluded from the foot-support solver.
+## Dedicated three-leg Blockbench rig (1.7.0)
+- The new model has only three leg groups: bone10, bone6 and bone11. All three are rendered and used by locomotion; there are no decorative/hidden spare legs.
 - Only one of the three legs swings at a time. The other two carry the chassis while the lifted leg reaches forward and plants on a sampled collision surface.
 - Each foot stays planted for 78% of the gait cycle; the three active phases are spaced 120 degrees apart, so the swing windows never overlap.
 - The complete planted sweep spans 19 blocks, with each foot reaching up to 9.5 blocks ahead before it plants; the foot lifts through a 3.25-block recovery arc.
@@ -71,7 +71,7 @@
 - Player searching and patrol happen only while the entity's chunk is loaded; Minecraft does not tick entities across unloaded chunks or teleport them across the world.
 
 ## Model skeleton
-- Uses the exact user-supplied \`model-source/exxe.bbmodel\` with 112 cube elements and 13 groups.
+- Uses the exact user-supplied \`model-source/exxxe.bbmodel\` with 93 cube elements and 10 groups.
 - The redundant \`bone5\` wrapper is flattened into the torso because both pivots and rotations are identical.
 - The three visible legs use procedural knee and ankle bones at build time; all other model geometry and material atlas generation remain in place.
 
@@ -83,4 +83,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.6.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.7.0\`.

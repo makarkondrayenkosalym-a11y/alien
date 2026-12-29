@@ -18,19 +18,21 @@ import java.util.Map;
 import java.util.PriorityQueue;
 
 /**
- * Surface graph navigation and planted-foot locomotion for the cinematic three-legged tripod.
+ * Surface graph navigation and planted-foot locomotion for the dedicated three-leg Blockbench rig.
  *
- * Two world-space foot anchors carry the chassis while the third leg makes a long reaching step.
+ * Two world-space foot anchors carry the chassis while the third authored leg makes a long reach.
  * Only loaded chunks are queried; this controller never force-loads terrain.
  */
 public final class TripodSurfaceWalker {
-    private static final float[] FOOT_X = {-3.019F, 3.028F, 3.174F, -3.151F, -2.888F, 3.272F};
-    private static final float[] FOOT_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
-    // One alternating tripod set remains active; the other three authored limbs are hidden.
-    // Each active leg is one point in a 120-degree wave around the machine.
+    public static final int LEG_COUNT = 3;
+
+    // Contact centers measured from the three sole pads in the supplied exxxe.bbmodel.
+    private static final float[] FOOT_X = {-1.510F, -0.134F, 2.048F};
+    private static final float[] FOOT_Z = {-2.834F, 0.273F, -2.834F};
+
+    // bone10 -> bone6 -> bone11; one leg moves while the other two remain planted.
     private static final float[] PHASE = {
-            0.0F, 0.0F, Mth.TWO_PI * (1.0F / 3.0F),
-            0.0F, 0.0F, Mth.TWO_PI * (2.0F / 3.0F)
+            0.0F, Mth.TWO_PI * (1.0F / 3.0F), Mth.TWO_PI * (2.0F / 3.0F)
     };
 
     // The 22% swing windows are separated by 120-degree phase offsets.
@@ -40,7 +42,7 @@ public final class TripodSurfaceWalker {
     public static final float STEP_LIFT = 3.25F;
 
     public static boolean isLegActive(int index) {
-        return index == 0 || index == 2 || index == 5;
+        return index >= 0 && index < LEG_COUNT;
     }
     public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.78F;
@@ -53,10 +55,10 @@ public final class TripodSurfaceWalker {
 
     private final TripodEntity entity;
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
-    private final Vec3[] footAnchors = new Vec3[6];
-    private final Vec3[] swingStarts = new Vec3[6];
-    private final Vec3[] swingTargets = new Vec3[6];
-    private final boolean[] swinging = new boolean[6];
+    private final Vec3[] footAnchors = new Vec3[LEG_COUNT];
+    private final Vec3[] swingStarts = new Vec3[LEG_COUNT];
+    private final Vec3[] swingTargets = new Vec3[LEG_COUNT];
+    private final boolean[] swinging = new boolean[LEG_COUNT];
     private boolean initialized;
 
     private Vec3 destination;
@@ -331,14 +333,14 @@ public final class TripodSurfaceWalker {
     }
 
     private void updateFootCycle(double preferredLandingY) {
-        boolean[] nowSwinging = new boolean[6];
-        boolean[] nowSupporting = new boolean[6];
-        boolean[] enteringSwing = new boolean[6];
-        boolean[] landing = new boolean[6];
-        float[] phaseProgress = new float[6];
+        boolean[] nowSwinging = new boolean[LEG_COUNT];
+        boolean[] nowSupporting = new boolean[LEG_COUNT];
+        boolean[] enteringSwing = new boolean[LEG_COUNT];
+        boolean[] landing = new boolean[LEG_COUNT];
+        float[] phaseProgress = new float[LEG_COUNT];
         float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < LEG_COUNT; i++) {
             if (!isLegActive(i)) {
                 continue;
             }
@@ -356,7 +358,7 @@ public final class TripodSurfaceWalker {
         }
 
         // A completed swing locks its sole onto the actual sampled collision surface.
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < LEG_COUNT; i++) {
             if (isLegActive(i) && landing[i]) {
                 footAnchors[i] = swingTargets[i];
                 entity.onFootPlant(BlockPos.containing(
@@ -369,7 +371,7 @@ public final class TripodSurfaceWalker {
             supportBody = entity.position();
         }
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < LEG_COUNT; i++) {
             if (!isLegActive(i)) {
                 swinging[i] = false;
                 continue;
@@ -428,10 +430,10 @@ public final class TripodSurfaceWalker {
     }
 
     private Vec3 calculateBodyFromSupport() {
-        boolean[] support = new boolean[6];
-        float[] progress = new float[6];
+        boolean[] support = new boolean[LEG_COUNT];
+        float[] progress = new float[LEG_COUNT];
         float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < LEG_COUNT; i++) {
             if (!isLegActive(i)) {
                 continue;
             }
@@ -451,7 +453,7 @@ public final class TripodSurfaceWalker {
         double sumZ = 0.0D;
         int count = 0;
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < LEG_COUNT; i++) {
             if (!support[i] || footAnchors[i] == null) {
                 continue;
             }

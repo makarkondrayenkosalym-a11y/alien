@@ -35,60 +35,61 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Loads the exact user-authored exxe.bbmodel geometry.
- * Each long leg strut is split into three mechanically linked, animated sections.
+ * Loads the exact user-authored exxxe.bbmodel three-leg geometry.
+ * Each long leg strut is split into four mechanically linked sections and solved by IK.
  */
 public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
-    // Slightly larger than 1.2.7; ROOT_Y is recalibrated so the six soles still touch the floor.
+    // Scale and body offset are retained; the new source model keeps the same 9x visual scale.
     private static final float MODEL_SCALE = 9.0F;
     private static final float ROOT_Y = -259.10F;
-    // Sole centers measured from the actual lowest foot-pad vertices in exxe.bbmodel.
-    private static final float[] FOOT_LOCAL_X = {-3.019F, 3.028F, 3.174F, -3.151F, -2.888F, 3.272F};
-    private static final float[] FOOT_LOCAL_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
 
-    private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
-    // Three active legs share the same 120-degree travelling wave as the server controller.
+    // Contact centers measured from the three sole pads in exxxe.bbmodel (bone10, bone6, bone11).
+    private static final float[] FOOT_LOCAL_X = {-1.510F, -0.134F, 2.048F};
+    private static final float[] FOOT_LOCAL_Z = {-2.834F, 0.273F, -2.834F};
+
+    // Exact names of the three leg groups in the uploaded Blockbench model.
+    private static final String[] LEG_NAMES = {"bone10", "bone6", "bone11"};
     private static final float[] LEG_PHASE = {
-            0.0F, 0.0F, Mth.TWO_PI * (1.0F / 3.0F),
-            0.0F, 0.0F, Mth.TWO_PI * (2.0F / 3.0F)
+            0.0F, Mth.TWO_PI * (1.0F / 3.0F), Mth.TWO_PI * (2.0F / 3.0F)
     };
-    private static final float[] LEG_SIDE_SIGN = {-1.0F, 1.0F, 1.0F, -1.0F, -1.0F, 1.0F};
+    // Left / forward / right: the middle limb's own authored rotation supplies its splay.
+    private static final float[] LEG_SIDE_SIGN = {-1.0F, 0.0F, 1.0F};
 
     private final ModelPart root;
     private final ModelPart assembly;
     private final ModelPart sensor;
     private final ModelPart leftSide;
     private final ModelPart rightSide;
-    private final ModelPart[] legs = new ModelPart[6];
-    private final ModelPart[] knees = new ModelPart[6];
-    private final ModelPart[] midJoints = new ModelPart[6];
-    private final ModelPart[] feet = new ModelPart[6];
+    private final ModelPart[] legs = new ModelPart[TripodSurfaceWalker.LEG_COUNT];
+    private final ModelPart[] knees = new ModelPart[TripodSurfaceWalker.LEG_COUNT];
+    private final ModelPart[] midJoints = new ModelPart[TripodSurfaceWalker.LEG_COUNT];
+    private final ModelPart[] feet = new ModelPart[TripodSurfaceWalker.LEG_COUNT];
 
-    private final float[] baseLegX = new float[6];
-    private final float[] baseLegY = new float[6];
-    private final float[] baseLegZ = new float[6];
-    private final float[] baseKneeX = new float[6];
-    private final float[] baseKneeRotY = new float[6];
-    private final float[] baseKneeY = new float[6];
-    private final float[] baseKneeZ = new float[6];
-    private final float[] baseKneePosX = new float[6];
-    private final float[] baseKneePosZ = new float[6];
-    private final float[] baseMidX = new float[6];
-    private final float[] baseMidRotY = new float[6];
-    private final float[] baseMidY = new float[6];
-    private final float[] baseMidZ = new float[6];
-    private final float[] baseMidPosX = new float[6];
-    private final float[] baseMidPosZ = new float[6];
-    private final float[] baseFootX = new float[6];
-    private final float[] baseFootRotY = new float[6];
-    private final float[] baseFootY = new float[6];
-    private final float[] baseFootZ = new float[6];
-    private final float[] baseFootPosX = new float[6];
-    private final float[] baseFootPosY = new float[6];
-    private final float[] baseFootPosZ = new float[6];
+    private final float[] baseLegX = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseLegY = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseLegZ = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseKneeX = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseKneeRotY = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseKneeY = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseKneeZ = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseKneePosX = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseKneePosZ = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseMidX = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseMidRotY = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseMidY = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseMidZ = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseMidPosX = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseMidPosZ = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseFootX = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseFootRotY = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseFootY = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseFootZ = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseFootPosX = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseFootPosY = new float[TripodSurfaceWalker.LEG_COUNT];
+    private final float[] baseFootPosZ = new float[TripodSurfaceWalker.LEG_COUNT];
 
     private final float baseSensorX;
     private final float baseSensorY;
@@ -107,7 +108,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         for (int i = 0; i < LEG_NAMES.length; i++) {
             legs[i] = skeleton.getChild(LEG_NAMES[i]);
-            legs[i].visible = TripodSurfaceWalker.isLegActive(i);
+            legs[i].visible = true;
             knees[i] = legs[i].getChild(LEG_NAMES[i] + "_knee");
             midJoints[i] = knees[i].getChild(LEG_NAMES[i] + "_mid_knee");
             feet[i] = midJoints[i].getChild(LEG_NAMES[i] + "_foot");
@@ -155,9 +156,21 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             JsonObject object = element.getAsJsonObject();
             elements.put(object.get("uuid").getAsString(), object);
         }
-        if (elements.size() != 112 || groups.size() != 13) {
-            throw new IllegalStateException("The bundled exxe.bbmodel is incomplete: expected 112 cubes and 13 groups, got "
-                    + elements.size() + " cubes and " + groups.size() + " groups");
+        if (elements.isEmpty() || groups.isEmpty()) {
+            throw new IllegalStateException("The bundled exxxe.bbmodel has no cube or bone data");
+        }
+        for (String requiredLeg : LEG_NAMES) {
+            boolean found = false;
+            for (JsonObject group : groups.values()) {
+                if (requiredLeg.equals(group.get("name").getAsString())) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                throw new IllegalStateException("The uploaded exxxe.bbmodel is missing required leg bone: "
+                        + requiredLeg);
+            }
         }
 
         MeshDefinition mesh = new MeshDefinition();
@@ -174,15 +187,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     }
 
     private static JsonObject readUserModel() {
-        try (InputStream resource = TripodModel.class.getResourceAsStream("/exxe.bbmodel")) {
+        try (InputStream resource = TripodModel.class.getResourceAsStream("/exxxe.bbmodel")) {
             if (resource == null) {
-                throw new IllegalStateException("Missing uploaded user model: exxe.bbmodel");
+                throw new IllegalStateException("Missing uploaded user model: exxxe.bbmodel");
             }
             try (InputStreamReader reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
                 return JsonParser.parseReader(reader).getAsJsonObject();
             }
         } catch (IOException exception) {
-            throw new IllegalStateException("Could not read the user's exxe.bbmodel", exception);
+            throw new IllegalStateException("Could not read the user's exxxe.bbmodel", exception);
         }
     }
 
@@ -606,16 +619,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private static final class SurfaceCache {
         private long tickBucket = Long.MIN_VALUE;
-        private final float[] heightDelta = new float[6];
-        private final float[] localOffsetX = new float[6];
-        private final float[] localOffsetZ = new float[6];
-        private final float[] targetHeightDelta = new float[6];
-        private final float[] targetOffsetX = new float[6];
-        private final float[] targetOffsetZ = new float[6];
-        private final float[] surfaceSlopeX = new float[6];
-        private final float[] surfaceSlopeZ = new float[6];
-        private final float[] targetSlopeX = new float[6];
-        private final float[] targetSlopeZ = new float[6];
+        private final float[] heightDelta = new float[TripodSurfaceWalker.LEG_COUNT];
+        private final float[] localOffsetX = new float[TripodSurfaceWalker.LEG_COUNT];
+        private final float[] localOffsetZ = new float[TripodSurfaceWalker.LEG_COUNT];
+        private final float[] targetHeightDelta = new float[TripodSurfaceWalker.LEG_COUNT];
+        private final float[] targetOffsetX = new float[TripodSurfaceWalker.LEG_COUNT];
+        private final float[] targetOffsetZ = new float[TripodSurfaceWalker.LEG_COUNT];
+        private final float[] surfaceSlopeX = new float[TripodSurfaceWalker.LEG_COUNT];
+        private final float[] surfaceSlopeZ = new float[TripodSurfaceWalker.LEG_COUNT];
+        private final float[] targetSlopeX = new float[TripodSurfaceWalker.LEG_COUNT];
+        private final float[] targetSlopeZ = new float[TripodSurfaceWalker.LEG_COUNT];
         private final Vec3[] footAnchors = new Vec3[6];
         private final Vec3[] swingStarts = new Vec3[6];
         private final Vec3[] swingTargets = new Vec3[6];
@@ -883,7 +896,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             double dz = entityZ - cache.lastEntityZ;
             float yawDelta = Math.abs(Mth.wrapDegrees(entity.getYRot() - cache.lastEntityYaw));
             if (dx * dx + dy * dy + dz * dz > 100.0D || yawDelta > 70.0F) {
-                for (int i = 0; i < 6; i++) {
+                for (int i = 0; i < cache.anchorInitialized.length; i++) {
                     cache.anchorInitialized[i] = false;
                     cache.swinging[i] = false;
                 }
@@ -1223,8 +1236,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float supportXX = 0.0F;
         float supportZZ = 0.0F;
 
-        // Measure the five-foot support polygon before moving the body. The planted feet
-        // determine the center-of-mass shift rather than an arbitrary sinusoidal roll.
+        // Measure the support line between the two grounded feet before shifting the chassis.
         for (int i = 0; i < legs.length; i++) {
             if (!TripodSurfaceWalker.isLegActive(i)) {
                 continue;
