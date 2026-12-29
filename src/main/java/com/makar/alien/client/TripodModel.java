@@ -22,26 +22,17 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.zip.GZIPInputStream;
 
-/** Loads the exact user-authored exe.bbmodel geometry and original bone hierarchy. */
+/** Loads the exact user-authored exxe.bbmodel geometry and original bone hierarchy. */
 public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
     private static final float MODEL_SCALE = 4.2F;
-    private static final float LEG_LENGTH_SCALE = 2.0F;
-
-    /*
-     * The old model visibly floated roughly two blocks above the ground in-game.
-     * The native geometry's calculated foot plane is 281.18 model pixels after
-     * the 2x leg extension; this extra +32px compensates the observed renderer
-     * offset and seats the feet on the terrain.
-     */
-    private static final float ROOT_Y = -249.1832F;
+    // Calculated from the new model's transformed cube corners: the lowest foot is at 132.67 px.
+    private static final float ROOT_Y = -132.67F;
 
     private static final String[] LEG_NAMES = {"bone6", "bone7", "bone8", "bone9", "bone10", "bone11"};
     // Alternating three-leg support groups: 6/9/10, then 7/8/11.
@@ -74,11 +65,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         for (int i = 0; i < LEG_NAMES.length; i++) {
             legs[i] = legAssembly.getChild(LEG_NAMES[i]);
 
-            // The authored lower limbs run along each bone's local Y axis.
-            // Stretch the six existing leg groups around their original pivots;
-            // this preserves the user's joints and doesn't scale the torso.
-            legs[i].yScale = LEG_LENGTH_SCALE;
-
+            // The new uploaded model already contains the longer leg geometry; do not stretch it again.
             baseLegX[i] = legs[i].xRot;
             baseLegY[i] = legs[i].yRot;
             baseLegZ[i] = legs[i].zRot;
@@ -90,7 +77,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     }
 
     public static LayerDefinition createBodyLayer() {
-        JsonObject source = readOriginalModel();
+        JsonObject source = readUserModel();
         Map<String, JsonObject> groups = new HashMap<>();
         Map<String, JsonObject> elements = new HashMap<>();
         for (JsonElement group : source.getAsJsonArray("groups")) {
@@ -101,8 +88,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             JsonObject object = element.getAsJsonObject();
             elements.put(object.get("uuid").getAsString(), object);
         }
-        if (elements.size() != 95 || groups.size() != 11) {
-            throw new IllegalStateException("The bundled original alien model is incomplete: expected 95 cubes and 11 groups, got "
+        if (elements.size() != 112 || groups.size() != 13) {
+            throw new IllegalStateException("The bundled exxe.bbmodel is incomplete: expected 112 cubes and 13 groups, got "
                     + elements.size() + " cubes and " + groups.size() + " groups");
         }
 
@@ -119,18 +106,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         return LayerDefinition.create(mesh, 2048, 2048);
     }
 
-    private static JsonObject readOriginalModel() {
-        try (InputStream resource = TripodModel.class.getResourceAsStream("/exe-original.bbmodel.gz.b64")) {
+    private static JsonObject readUserModel() {
+        try (InputStream resource = TripodModel.class.getResourceAsStream("/exxe.bbmodel")) {
             if (resource == null) {
-                throw new IllegalStateException("Missing original user model: exe-original.bbmodel.gz.b64");
+                throw new IllegalStateException("Missing uploaded user model: exxe.bbmodel");
             }
-            try (InputStream decoded = Base64.getDecoder().wrap(resource);
-                 GZIPInputStream gzip = new GZIPInputStream(decoded);
-                 InputStreamReader reader = new InputStreamReader(gzip, StandardCharsets.UTF_8)) {
+            try (InputStreamReader reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
                 return JsonParser.parseReader(reader).getAsJsonObject();
             }
         } catch (IOException exception) {
-            throw new IllegalStateException("Could not read the user's original exe.bbmodel", exception);
+            throw new IllegalStateException("Could not read the user's exxe.bbmodel", exception);
         }
     }
 
@@ -208,7 +193,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         if ("bone2".equals(groupName)) { // brighter polished steel head cap and sensor crown
             return new int[]{1024, 0};
         }
-        if ("bone3".equals(groupName) || "bone4".equals(groupName)) { // matching side emitters
+        if ("bone3".equals(groupName) || "bone4".equals(groupName)
+                || "bone12".equals(groupName) || "bone13".equals(groupName)) { // matching side appendages
             return new int[]{0, 1024};
         }
         if (groupName.equals("bone6") || groupName.equals("bone7") || groupName.equals("bone8")
