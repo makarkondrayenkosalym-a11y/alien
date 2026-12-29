@@ -136,8 +136,8 @@ public final class TripodSurfaceWalker {
             heading = heading.normalize();
             float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
             float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
-            entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -2.8F, 2.8F));
-            entity.setYHeadRot(entity.getYRot());
+            // A 36-block machine should turn with deliberate inertia, not snap like a small mob.
+            entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -1.45F, 1.45F));
         }
 
         gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
