@@ -556,8 +556,9 @@ public final class TripodSurfaceWalker {
                     double stepCost = 1.0D + Math.abs(rise) * 0.72D;
                     BlockState support = entity.level().getBlockState(
                             new BlockPos(next.x, Mth.floor(next.y() - 0.01D), next.z));
-                    if (support.is(BlockTags.LEAVES)) {
-                        stepCost += 0.06D;
+                    if (support.is(BlockTags.LOGS) || support.is(BlockTags.LEAVES)) {
+                        // Slightly favor connected wood/canopy routes over a long detour around them.
+                        stepCost -= 0.22D;
                     }
                     double tentative = currentCost + stepCost;
                     if (tentative + 0.0001D < cost.getOrDefault(next, Double.MAX_VALUE)) {
