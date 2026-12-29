@@ -38,6 +38,7 @@
 - Each leg now has a hip, primary knee, secondary knee/hock and ankle pivot; the added hock has its own bearing collar and moves as a true child joint.
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
+- Swing feet rise up to 1.25 blocks in a long, eased recovery arc, giving the machine a high, deliberate heavy step rather than a short insect-like shuffle.
 - The alternating three-leg support pattern remains synchronized with the server gait phase; unsupported landing points are never invented.
 
 ## Independent sensor tracking and heavy turning
