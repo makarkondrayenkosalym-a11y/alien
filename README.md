@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.4.7
+**Version:** 1.4.8
 
 ## Game setup
 - Minecraft 1.20.1
@@ -55,14 +55,13 @@
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
 - The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
-## Visible leg-to-leg weight transfer (1.4.7)
-- The gait now holds each tripod on the ground for 58% of its cycle. The incoming three legs plant before the previous three lift, creating a short six-foot hand-off instead of an abrupt support swap.
-- The chassis visibly rocks and shifts sideways toward the loaded tripod, then rolls across to the opposite set. A forward/back counter-rock and a small body settle make each step feel heavy rather than like a sliding model.
-- The upper sensor counter-rotates against both chassis pitch and roll, so it remains comparatively stable while the main body transfers its weight.
-- The planted-foot IK solves against the inverse chassis transform after every body lean/shift. Feet remain locked to their world-space anchors while the body moves above them.
-- The complete three-foot support group is still required before the server advances the chassis. The normal route and fallback both move from planted-foot anchors, not direct player-directed translation.
-- The 4.8-block stride, 104-tick heavy cadence and 1.75-block swing recovery remain. Server support timing, client foot sampling and rendered joint animation all use the same 58% stance ratio.
-
+## Cinematic adaptive gait (1.4.8)
+- The heavy walking cadence is distance-aware: close approach slows to a careful, deliberate step, while distant pursuit smoothly accelerates into a faster march.
+- Gait rate ramps gradually instead of snapping between speeds. Hard turns temporarily slow the cadence so the large chassis can swing around without looking like it is skating sideways.
+- At maximum pursuit cadence the six legs complete their alternating cycle about 1.58× faster than the base 104-tick walk. Horizontal chassis movement limits scale with the same cadence, but the body is still advanced only from the planted-foot solver.
+- Fast movement adds more foot clearance, stronger knee recovery, more pronounced body roll and forward counter-rock. The sensor counter-rotates to keep its upper assembly comparatively steady.
+- Server gait rate is synchronized to the client. Rendered foot cycles and planted-foot IK use that same rate, so acceleration changes the actual step rhythm instead of merely making the body slide faster.
+- The 58% support hand-off, 4.8-block stride, world-space planted feet, surface graph and conservative fallback remain in place.
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
 - It detects and pursues the nearest non-spectating player within 192 blocks, moving toward the player's actual position and stopping roughly 7.5 horizontal blocks away; player facing direction no longer sends the walker behind the player.
@@ -81,4 +80,4 @@
 - To suppress blood, set the head, body and all six legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.7\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-1.4.8\`.
