@@ -5,6 +5,7 @@
 ## 3.1.0 — Loaded-foot balance and asymmetric recovery
 - Chassis lean, roll, pitch and terrain balance now use the exact server-published positions of the two planted feet, including their real fore/aft stride offsets and height differences.
 - The swing lift now gathers the toe early and lowers it over a longer arc, with smooth acceleration at lift-off, the top and touchdown.
+- Client surface searches are centered on each server-published foot height and scan down to the same 3.375-block limit as the server, preserving terrain slope and height response when a foot plants below the chassis.
 - The hock folds more deeply while the foot is airborne, then releases for a deliberate ground plant.
 
 ## 3.0.9 — Film-weight gait and authoritative foot contacts
