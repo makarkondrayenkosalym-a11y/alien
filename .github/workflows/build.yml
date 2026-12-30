@@ -32,7 +32,7 @@ jobs:
       - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Alien-Hexapod-2.8.0
+          name: Alien-Hexapod-2.9.0
           path: build/libs/*.jar
           if-no-files-found: error
       - name: Publish tagged release
