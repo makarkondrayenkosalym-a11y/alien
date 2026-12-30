@@ -1154,8 +1154,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // strongest around mid-swing, then releases before touchdown so the long
         // lower strut can reach the landing point instead of snapping straight down.
         float swingFold = swinging
-                ? Mth.sin(Mth.PI * Mth.clamp(swingProgress, 0.0F, 1.0F)) : 0.0F;
-        float hockFold = 0.18F + swingFold * 0.82F;
+                ? TripodSurfaceWalker.swingLiftFactor(swingProgress) : 0.0F;
+        // A much more visible gather at the hock: the long lower strut tucks up early,
+        // stays folded through the reach, then extends for a deliberate ground plant.
+        float hockFold = 0.12F + swingFold * 1.15F;
         Vector3f middleDirection = new Vector3f(towardTarget)
                 .fma(hockFold, hockBend).normalize();
         points[2].set(points[1]).fma(secondLength, middleDirection);
@@ -1336,22 +1338,33 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float supportXX = 0.0F;
         float supportZZ = 0.0F;
 
-        // Measure the support line between the two grounded feet before shifting the chassis.
+        // Fit the chassis balance from the exact server-authored world contacts, not
+        // nominal foot pivots. This includes the long fore/aft stride offset and the
+        // true terrain height of each planted foot.
+        float supportYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float supportCos = Mth.cos(supportYaw);
+        float supportSin = Mth.sin(supportYaw);
         for (int i = 0; i < legs.length; i++) {
             if (!TripodSurfaceWalker.isLegActive(i)) {
                 continue;
             }
-            float step = (cycle + LEG_PHASE[i]) % Mth.TWO_PI;
-            if (step < 0.0F) {
-                step += Mth.TWO_PI;
-            }
             if (!entity.isWalkerSwinging(i)) {
-                // Use the sampled collision contact, not the nominal bone position. A toe
-                // that settles on a stair edge or uneven terrain becomes the actual support
-                // point for both the chassis lean and the fitted ground plane.
-                float footX = FOOT_LOCAL_X[i] + contacts.localOffsetX[i];
-                float footZ = FOOT_LOCAL_Z[i] + contacts.localOffsetZ[i];
-                float footHeight = contacts.heightDelta[i];
+                Vec3 anchor = entity.getWalkerFootAnchor(i);
+                float footX;
+                float footZ;
+                float footHeight;
+                if (anchor != null) {
+                    double worldDX = anchor.x - entity.getX();
+                    double worldDZ = anchor.z - entity.getZ();
+                    footX = (float) (supportCos * worldDX - supportSin * worldDZ);
+                    footZ = (float) (supportSin * worldDX + supportCos * worldDZ);
+                    footHeight = (float) (anchor.y - entity.getY());
+                } else {
+                    // Safe spawn fallback before the server has published all three contacts.
+                    footX = FOOT_LOCAL_X[i] + contacts.localOffsetX[i];
+                    footZ = FOOT_LOCAL_Z[i] + contacts.localOffsetZ[i];
+                    footHeight = contacts.heightDelta[i];
+                }
                 supportX += footX;
                 supportZ += footZ;
                 supportHeight += footHeight;
