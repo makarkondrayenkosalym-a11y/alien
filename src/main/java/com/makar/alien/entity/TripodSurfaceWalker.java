@@ -27,8 +27,8 @@ import java.util.PriorityQueue;
 public final class TripodSurfaceWalker {
     public static final int LEG_COUNT = 3;
 
-    // Match the enlarged 18x source model so server supports and rendered soles share coordinates.
-    private static final float FOOT_SCALE = 18.0F / 9.0F;
+    // Use the same geometry scale as the renderer and registered entity bounds.
+    private static final float FOOT_SCALE = TripodScale.FOOT_SCALE;
     private static final float[] FOOT_X = {
             -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
     };
@@ -43,10 +43,10 @@ public final class TripodSurfaceWalker {
 
     // The three legs retain their 120-degree travelling wave and long, loaded stance.
     public static final float STANCE_FRACTION = 0.78F;
-    // A 50-block sweep lets the leading sole reach roughly 25 blocks ahead.
-    public static final float STRIDE_LENGTH = 50.0F;
-    public static final float STEP_LIFT = 6.80F;
-    private static final float SWING_SIDE_REACH = 2.65F;
+    // The forward sole reaches 28.125 blocks ahead; the recovery lift clears large obstacles.
+    public static final float STRIDE_LENGTH = 56.25F;
+    public static final float STEP_LIFT = 7.65F;
+    private static final float SWING_SIDE_REACH = 3.10F;
     private static final float[] SWING_SIDE_SIGN = {-1.0F, 0.18F, 1.0F};
 
     /**
@@ -99,15 +99,15 @@ public final class TripodSurfaceWalker {
     public static boolean isLegActive(int index) {
         return index >= 0 && index < LEG_COUNT;
     }
-    // Long cycle: the colossal machine takes slow, loaded steps instead of insect-like shuffles.
-    public static final float GAIT_RATE = Mth.TWO_PI / 280.0F;
+    // A slightly slower 300-tick cycle lets the longer, heavier stride feel deliberate.
+    public static final float GAIT_RATE = Mth.TWO_PI / 300.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.80F;
     private static final float MAX_GAIT_MULTIPLIER = 1.18F;
-    private static final double MAX_STEP_UP = 13.0D;
-    private static final double MAX_STEP_DOWN = 12.0D;
-    private static final int MAX_SEARCH_NODES = 1800;
-    private static final int SURFACE_SCAN_UP = 16;
-    private static final int SURFACE_SCAN_DOWN = 12;
+    private static final double MAX_STEP_UP = 14.5D;
+    private static final double MAX_STEP_DOWN = 13.5D;
+    private static final int MAX_SEARCH_NODES = 2000;
+    private static final int SURFACE_SCAN_UP = 18;
+    private static final int SURFACE_SCAN_DOWN = 14;
 
     private final TripodEntity entity;
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
@@ -636,14 +636,14 @@ public final class TripodSurfaceWalker {
      * final point still has to resolve to a loaded collision surface.
      */
     private Vec3 findPlayerStompLanding(Vec3 supportBody) {
-        Player target = entity.level().getNearestPlayer(entity, 26.0D);
+        Player target = entity.level().getNearestPlayer(entity, TripodScale.STOMP_TARGET_SEARCH_RANGE);
         if (target == null || !target.isAlive() || target.isSpectator()) {
             return null;
         }
 
         // Do not order a leg beyond its practical extended pose. The 40-block cycle remains
         // the ordinary stride, while a player-directed stomp stays inside the rigid rig's reach.
-        final double maximumStrikeReach = 21.25D;
+        final double maximumStrikeReach = TripodScale.MAX_STOMP_REACH;
         double dx = target.getX() - supportBody.x;
         double dz = target.getZ() - supportBody.z;
         double targetDistance = Math.sqrt(dx * dx + dz * dz);
@@ -778,10 +778,12 @@ public final class TripodSurfaceWalker {
     }
 
     private boolean bodyClearAt(double x, double y, double z) {
-        // The visible machine is enormous, but its physical core is a compact service chassis.
+        // Keep the central service chassis clear while scaling it with the outer rig.
         // Leaves are intentionally non-blocking so the legs can move through a canopy.
-        AABB body = new AABB(x - 1.22D, y + 0.05D, z - 1.22D,
-                x + 1.22D, y + 4.35D, z + 1.22D);
+        AABB body = new AABB(x - TripodScale.BODY_CLEAR_HALF_WIDTH, y + 0.05D,
+                z - TripodScale.BODY_CLEAR_HALF_WIDTH,
+                x + TripodScale.BODY_CLEAR_HALF_WIDTH, y + TripodScale.BODY_CLEAR_HEIGHT,
+                z + TripodScale.BODY_CLEAR_HALF_WIDTH);
         int minX = Mth.floor(body.minX);
         int minY = Mth.floor(body.minY);
         int minZ = Mth.floor(body.minZ);
