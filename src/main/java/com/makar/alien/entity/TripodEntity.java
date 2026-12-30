@@ -1,6 +1,7 @@
 package com.makar.alien.entity;
 
 import com.makar.alien.AlienMod;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -38,6 +39,8 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> DATA_WALKING =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<CompoundTag> DATA_FOOT_ANCHORS =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private int hornCooldown = 20 * 18;
     private int stepCounter;
     private final TripodSurfaceWalker surfaceWalker = new TripodSurfaceWalker(this);
@@ -54,6 +57,7 @@ public final class TripodEntity extends IronGolem {
         super.defineSynchedData();
         this.entityData.define(DATA_GAIT_PHASE, 0.0F);
         this.entityData.define(DATA_WALKING, false);
+        this.entityData.define(DATA_FOOT_ANCHORS, new CompoundTag());
     }
 
     public float getWalkerGaitPhase() {
@@ -67,6 +71,36 @@ public final class TripodEntity extends IronGolem {
     void setWalkerMotion(float phase, boolean moving) {
         this.entityData.set(DATA_GAIT_PHASE, phase);
         this.entityData.set(DATA_WALKING, moving);
+    }
+
+    /** Returns the server-authoritative world-space sole anchor for one of the six legs. */
+    public Vec3 getWalkerFootAnchor(int index) {
+        if (index < 0 || index >= 6) {
+            return null;
+        }
+        CompoundTag anchors = this.entityData.get(DATA_FOOT_ANCHORS);
+        String key = "foot_" + index + "_";
+        if (!anchors.getBoolean(key + "valid")) {
+            return null;
+        }
+        return new Vec3(anchors.getDouble(key + "x"), anchors.getDouble(key + "y"),
+                anchors.getDouble(key + "z"));
+    }
+
+    void setWalkerFootAnchors(Vec3[] anchors) {
+        CompoundTag synchronizedAnchors = new CompoundTag();
+        for (int i = 0; i < 6; i++) {
+            Vec3 anchor = anchors[i];
+            if (anchor == null) {
+                continue;
+            }
+            String key = "foot_" + i + "_";
+            synchronizedAnchors.putBoolean(key + "valid", true);
+            synchronizedAnchors.putDouble(key + "x", anchor.x);
+            synchronizedAnchors.putDouble(key + "y", anchor.y);
+            synchronizedAnchors.putDouble(key + "z", anchor.z);
+        }
+        this.entityData.set(DATA_FOOT_ANCHORS, synchronizedAnchors);
     }
 
     public static AttributeSupplier.Builder createAttributes() {

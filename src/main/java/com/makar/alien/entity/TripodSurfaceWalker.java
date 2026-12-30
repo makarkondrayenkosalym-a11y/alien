@@ -52,6 +52,7 @@ public final class TripodSurfaceWalker {
     private int routeCooldown;
     private float gaitPhase;
     private int stuckTicks;
+    private boolean stopRequested;
 
     public TripodSurfaceWalker(TripodEntity entity) {
         this.entity = entity;
@@ -64,6 +65,7 @@ public final class TripodSurfaceWalker {
         }
         if (destination == null || destination.distanceToSqr(target) > 9.0D) {
             destination = target;
+            stopRequested = false;
             route = Collections.emptyList();
             routeIndex = 0;
             routeCooldown = 0;
@@ -77,7 +79,8 @@ public final class TripodSurfaceWalker {
         route = Collections.emptyList();
         routeIndex = 0;
         routeCooldown = 0;
-        entity.setWalkerMotion(gaitPhase, false);
+        stopRequested = hasSwingingFoot();
+        entity.setWalkerMotion(gaitPhase, stopRequested);
     }
 
     public boolean isMoving() {
@@ -90,7 +93,7 @@ public final class TripodSurfaceWalker {
         }
 
         entity.getNavigation().stop();
-        boolean walkingRequested = destination != null;
+        boolean walkingRequested = destination != null || stopRequested;
         entity.setNoGravity(walkingRequested);
         if (walkingRequested) {
             entity.setDeltaMovement(Vec3.ZERO);
@@ -99,10 +102,25 @@ public final class TripodSurfaceWalker {
 
         if (!initialized) {
             initializeFeet();
+            entity.setWalkerFootAnchors(footAnchors);
         }
 
         if (destination == null) {
-            entity.setWalkerMotion(gaitPhase, false);
+            if (stopRequested) {
+                gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
+                updateFootCycle(entity.getY());
+                entity.setWalkerFootAnchors(footAnchors);
+                boolean stillSwinging = hasSwingingFoot();
+                entity.setWalkerMotion(gaitPhase, stillSwinging);
+                if (!stillSwinging) {
+                    stopRequested = false;
+                    entity.setNoGravity(false);
+                    entity.setWalkerMotion(gaitPhase, false);
+                }
+            } else {
+                entity.setWalkerFootAnchors(footAnchors);
+                entity.setWalkerMotion(gaitPhase, false);
+            }
             return;
         }
 
@@ -114,7 +132,11 @@ public final class TripodSurfaceWalker {
             routeCooldown = 45;
         }
         if (route.isEmpty()) {
-            entity.setWalkerMotion(gaitPhase, false);
+            if (hasSwingingFoot()) {
+                clearDestination();
+            } else {
+                entity.setWalkerMotion(gaitPhase, false);
+            }
             return;
         }
 
@@ -142,6 +164,7 @@ public final class TripodSurfaceWalker {
 
         gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
         updateFootCycle(waypoint.y);
+        entity.setWalkerFootAnchors(footAnchors);
         entity.setWalkerMotion(gaitPhase, true);
         Vec3 supportedBody = calculateBodyFromSupport();
         if (supportedBody == null) {
@@ -181,6 +204,15 @@ public final class TripodSurfaceWalker {
                 && Math.abs(entity.getY() - destination.y) < 3.0D) {
             clearDestination();
         }
+    }
+
+    private boolean hasSwingingFoot() {
+        for (boolean footSwinging : swinging) {
+            if (footSwinging) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void initializeFeet() {

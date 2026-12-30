@@ -586,6 +586,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private final Vec3[] swingStarts = new Vec3[6];
         private final Vec3[] swingTargets = new Vec3[6];
         private final boolean[] anchorInitialized = new boolean[6];
+        private final boolean[] surfaceValid = new boolean[6];
         private final boolean[] swinging = new boolean[6];
         private double lastEntityX;
         private double lastEntityY;
@@ -622,7 +623,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         SurfaceCache cache = surfaceCache.computeIfAbsent(entity.getId(), ignored -> new SurfaceCache());
         if (cache.tickBucket != bucket) {
             for (int i = 0; i < legs.length; i++) {
-                SurfaceContact contact = findFootSurface(entity, i);
+                Vec3 authoritativeFoot = entity.getWalkerFootAnchor(i);
+                SurfaceContact contact = authoritativeFoot != null
+                        ? findFootSurfaceAt(entity, authoritativeFoot.x, authoritativeFoot.z, authoritativeFoot.y)
+                        : findFootSurface(entity, i);
+                // A failed world query is not a contact at entityY. Preserve the last confirmed sample.
+                if (!contact.valid) {
+                    continue;
+                }
+                cache.surfaceValid[i] = true;
                 cache.targetHeightDelta[i] = contact.heightDelta;
                 cache.targetOffsetX[i] = contact.localOffsetX;
                 cache.targetOffsetZ[i] = contact.localOffsetZ;
@@ -843,9 +852,33 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             if (dx * dx + dy * dy + dz * dz > 100.0D || yawDelta > 70.0F) {
                 for (int i = 0; i < 6; i++) {
                     cache.anchorInitialized[i] = false;
+                    cache.surfaceValid[i] = false;
                     cache.swinging[i] = false;
                 }
             }
+        }
+
+        Vec3 authoritativeFoot = entity.getWalkerFootAnchor(index);
+        if (authoritativeFoot != null) {
+            boolean inSwing = step >= stanceEnd && walk > 0.035F;
+            Vec3 renderFoot = authoritativeFoot;
+            if (inSwing && cache.anchorInitialized[index] && cache.footAnchors[index] != null) {
+                // Smooth the 20 Hz server anchor updates during flight; planted feet stay exact.
+                renderFoot = cache.footAnchors[index].lerp(authoritativeFoot, 0.78D);
+            }
+            cache.footAnchors[index] = renderFoot;
+            cache.anchorInitialized[index] = true;
+            cache.swinging[index] = inSwing;
+            cache.swingStarts[index] = renderFoot;
+            cache.swingTargets[index] = authoritativeFoot;
+            solveAnchoredLeg(entity, index, renderFoot,
+                    cache.surfaceSlopeX[index], cache.surfaceSlopeZ[index]);
+            cache.lastEntityX = entityX;
+            cache.lastEntityY = entityY;
+            cache.lastEntityZ = entityZ;
+            cache.lastEntityYaw = entity.getYRot();
+            cache.poseInitialized = true;
+            return;
         }
 
         double baseWorldX = entityX + cos * FOOT_LOCAL_X[index] + sin * FOOT_LOCAL_Z[index];
@@ -861,6 +894,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         double projectedFootZ = baseWorldZ + cos * strideLocalZ;
 
         if (!cache.anchorInitialized[index]) {
+            if (!cache.surfaceValid[index]) {
+                return;
+            }
             Vec3 initial = new Vec3(
                     projectedFootX + cos * cache.localOffsetX[index] + sin * cache.localOffsetZ[index],
                     entityY + cache.heightDelta[index],
@@ -984,6 +1020,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float clampedDistance = Mth.clamp(distance, minReach, maxReach);
         Vector3f targetDirection = new Vector3f(ankleTargetLeg).normalize();
         ankleTargetLeg = new Vector3f(targetDirection).mul(clampedDistance);
+        // Convert the reachable, clamped target back into assembly space. Every later joint
+        // must solve toward this same point rather than the original unreachable request.
+        Vector3f reachableAnkleTargetAssembly = baseHip.transform(new Vector3f(ankleTargetLeg));
 
         // Choose a stable knee bend plane. The preferred bend points outward from the chassis,
         // which prevents all six knees from folding into the same central plane.
@@ -1006,7 +1045,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 new Vector3f(firstLink).normalize(), new Vector3f(desiredKnee).normalize());
         Quaternionf solvedHip = new Quaternionf(baseHip).mul(hipDelta);
 
-        Vector3f desiredSecondLink = new Vector3f(ankleTargetAssembly)
+        Vector3f desiredSecondLink = new Vector3f(reachableAnkleTargetAssembly)
                 .sub(solvedHip.transform(new Vector3f(firstLink)));
         Vector3f secondInHipFrame = new Quaternionf(solvedHip).invert()
                 .transform(desiredSecondLink);
