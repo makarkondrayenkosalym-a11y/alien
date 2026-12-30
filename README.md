@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.0.8
+**Version:** 3.0.9
+
+## 3.0.9 — Film-weight gait and authoritative foot contacts
+- The server now synchronizes all three planted world-space foot anchors. Client IK uses those exact contacts rather than re-guessing a different block with a local raycast.
+- The chassis is primarily pulled by the two planted supports. The independent ground stepper is retained only as a collision-checked recovery path when support motion is unavailable.
+- Restored a longer 24-block planted sweep, raised the recovery arc to 4.2 blocks and widened its lateral reach to 2.8 blocks. The full three-leg cycle now takes 160 ticks for a heavier, more deliberate pace.
+- Increased the hock fold through mid-swing so the leg visibly gathers underneath before reaching down to plant.
 
 ## 3.0.8 — Corrected rear-leg IK joint coordinate frames
 - Corrected the inverse-kinematics coordinate chain: the authored hip rotation is no longer applied a second time when solving the knee and hock directions. This specifically fixes the large neutral rotation on the rear `bone6` limb, which previously skewed its lower joints and could leave the foot unable to reach the ground.
@@ -16,7 +22,7 @@
 ## Three-leg surface gait (current 3.0.x rig)
 - The exact Blockbench rig has three active mechanical legs: bone10, bone6 and bone11. There are no hidden spare support legs.
 - One leg at most is in recovery at a time; the other two remain planted on sampled collision surfaces. The 70% stance / 30% swing split and 120-degree phase spacing guarantee non-overlapping swing windows.
-- The travelling wave uses a 18-block planted sweep, 2.5-block toe lift, 2.0-block outward recovery arc and 120-tick base cycle.
+- The travelling wave uses a 24-block planted sweep, 4.2-block toe lift, 2.8-block outward recovery arc and 160-tick base cycle.
 - Server world-space anchors determine the real landing points and footfall effects. Surface queries inspect loaded collision shapes only; unsupported landings are rejected and chunks are never force-loaded.
 - Client FABRIK solves the four-part mechanical strut to the same synchronized foot anchor. The sole aligns to sampled slopes, while the chassis balances over the two actual support contacts.
 - The support centroid includes terrain-contact offsets and is eased over time. Chassis lean, pitch and fore/aft weight transfer now respond to the real contact points rather than only the neutral model pivots.
