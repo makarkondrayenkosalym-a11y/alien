@@ -27,7 +27,7 @@ import java.util.PriorityQueue;
 public final class TripodSurfaceWalker {
     public static final int LEG_COUNT = 3;
 
-    // Match the enlarged 12x source model so server supports and rendered soles share coordinates.
+    // Match the enlarged 15x source model so server supports and rendered soles share coordinates.
     private static final float FOOT_SCALE = 15.0F / 9.0F;
     private static final float[] FOOT_X = {
             -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
@@ -43,7 +43,7 @@ public final class TripodSurfaceWalker {
 
     // The 22% swing windows are separated by 120-degree phase offsets.
     public static final float STANCE_FRACTION = 0.78F;
-    // A 32-block sweep lets the leading sole reach roughly 16-20 blocks ahead.
+    // A 40-block sweep lets the leading sole reach roughly 20 blocks ahead.
     public static final float STRIDE_LENGTH = 40.0F;
     public static final float STEP_LIFT = 4.75F;
 
@@ -608,7 +608,7 @@ public final class TripodSurfaceWalker {
             return null;
         }
 
-        // Do not order a leg beyond its practical extended pose. The 32-block cycle remains
+        // Do not order a leg beyond its practical extended pose. The 40-block cycle remains
         // the ordinary stride, while a player-directed stomp stays inside the rigid rig's reach.
         final double maximumStrikeReach = 21.25D;
         double dx = target.getX() - supportBody.x;
