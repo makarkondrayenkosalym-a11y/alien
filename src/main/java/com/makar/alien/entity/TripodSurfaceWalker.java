@@ -70,6 +70,7 @@ public final class TripodSurfaceWalker {
     private final boolean[] swinging = new boolean[LEG_COUNT];
     private final boolean[] swingTargetValid = new boolean[LEG_COUNT];
     private final float[] swingYaw = new float[LEG_COUNT];
+    private final int[] swingProbeCooldown = new int[LEG_COUNT];
     private boolean initialized;
 
     private Vec3 destination;
@@ -494,6 +495,7 @@ public final class TripodSurfaceWalker {
                 entity.setWalkerFootAnchor(i, footAnchors[i]);
                 entity.clearWalkerSwing();
                 swingTargetValid[i] = false;
+                swingProbeCooldown[i] = 0;
             }
         }
 
@@ -508,18 +510,25 @@ public final class TripodSurfaceWalker {
                 continue;
             }
 
+            if (swingProbeCooldown[i] > 0) {
+                swingProbeCooldown[i]--;
+            }
             if (enteringSwing[i]) {
                 swingStarts[i] = footAnchors[i];
                 swingYaw[i] = entity.getYRot();
+                swingTargetValid[i] = false;
+                swingProbeCooldown[i] = 0;
             }
 
-            // Retry an unconfirmed landing while the global gait clock is held at take-off.
-            // Never lift a foot into a wall or commit to a target beyond the actual step reach.
-            if (nowSwinging[i] && !swingTargetValid[i] && swingStarts[i] != null) {
+            // Retry a blocked landing at a bounded interval while the gait clock waits at
+            // take-off. The swept collision query is intentionally not repeated every tick.
+            if (nowSwinging[i] && !swingTargetValid[i] && swingStarts[i] != null
+                    && swingProbeCooldown[i] <= 0) {
                 Vec3 landingSurface = findSafeLanding(i, supportBody, preferredLandingY);
                 swingTargetValid[i] = landingSurface != null;
                 swingTargets[i] = landingSurface != null ? landingSurface : swingStarts[i];
                 entity.setWalkerSwing(i, swingStarts[i], swingTargets[i], swingYaw[i]);
+                swingProbeCooldown[i] = landingSurface != null ? 0 : 5;
             }
 
             if (nowSwinging[i]) {
