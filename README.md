@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.2.1
+**Version:** 3.2.2
+
+## 3.2.2 — Align the real toe, not the lower leg beam
+- The final ankle correction now uses the authored ankle-to-sole vector transformed into the foot part's own neutral frame. The previous solver used the hock-to-ankle beam as the toe's rest direction, which rotated the long toe assembly around the wrong axis, most noticeably on the rear `bone6` limb.
+- Re-aligned the right-side `bone11` support anchor to the actual distal toe end face in the bundled Blockbench source.
+- Reduced excess chassis roll/pitch and sensor oscillation while keeping contact-driven body weight transfer and terrain slope alignment.
+- Keeps the three-leg `bone10` / `bone6` / `bone11` rig, three-link IK, 81-block scale, surface gait, heat ray, stomps and original source model.
 
 ## 3.2.1 — Reject unverified support contacts
 - The server no longer substitutes a chassis-height coordinate when an initial foot surface probe fails. Each of the three legs tracks whether its contact was actually confirmed; unconfirmed feet are excluded from the two-support chassis solve and are not replicated as planted anchors.

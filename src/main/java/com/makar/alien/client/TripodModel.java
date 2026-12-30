@@ -52,7 +52,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     // calibrated position instead of moving the whole machine down.
     private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
     private static final float[] FOOT_LOCAL_X = {
-            -5.136999F, -0.302282F, 6.965571F
+            -5.136999F, -0.302282F, 5.699946F
     };
     private static final float[] FOOT_LOCAL_Z = {
             -6.377282F, 2.352622F, -6.377269F
@@ -62,7 +62,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     // transformed Blockbench source (model-part pixels; bone10, bone6, bone11 order).
     // Using face centres instead of one extreme corner removes a false sideways offset
     // that made the support target disagree with the visible end of each authored foot.
-    private static final float[] LOWER_FOOT_X = {-0.238978F, 0.0F, 16.676835F};
+    private static final float[] LOWER_FOOT_X = {-0.238978F, 0.0F, -3.573165F};
     private static final float[] LOWER_FOOT_Y = {458.356944F, 458.356975F, 469.468971F};
     private static final float[] LOWER_FOOT_Z = {0.0F, 0.238981F, 0.000203F};
 
@@ -1117,6 +1117,23 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         cache.poseInitialized = true;
     }
 
+    /**
+     * Calculate the ankle-part correction from the authored ankle-to-sole vector.
+     * The neutral toe vector and the current target vector are expressed in assembly space;
+     * the returned delta rotates the ankle part in its own local frame.
+     */
+    static Quaternionf createFootRotationDelta(Quaternionf baseHip, Quaternionf baseKnee,
+                                               Quaternionf baseMid, Quaternionf baseFoot,
+                                               Quaternionf solvedParent, Vector3f restToeVector,
+                                               Vector3f targetToeVector) {
+        Quaternionf neutralFootFrame = new Quaternionf(baseHip).mul(baseKnee).mul(baseMid).mul(baseFoot);
+        Vector3f restToeInFoot = new Quaternionf(neutralFootFrame).invert()
+                .transform(new Vector3f(restToeVector));
+        Vector3f desiredToeInFoot = new Quaternionf(baseFoot).invert()
+                .transform(new Quaternionf(solvedParent).invert().transform(new Vector3f(targetToeVector)));
+        return new Quaternionf().rotationTo(restToeInFoot.normalize(), desiredToeInFoot.normalize());
+    }
+
     private void solveAnchoredLeg(TripodEntity entity, int index, Vec3 worldFoot,
                                   float worldSlopeX, float worldSlopeZ,
                                   boolean swinging, float swingProgress) {
@@ -1278,12 +1295,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // Counter-rotate the final ankle joint against the ground normal. The four beam
         // sections keep their original lengths while the sole aligns to sloped surfaces.
         Quaternionf solvedParent = new Quaternionf(solvedHip).mul(solvedKnee).mul(solvedMid);
-        Vector3f desiredLowerInFoot = new Quaternionf(solvedParent).invert()
-                .transform(new Vector3f(lowerLink));
-        Vector3f desiredAfterBaseFoot = new Quaternionf(baseFoot).invert()
-                .transform(desiredLowerInFoot);
-        Quaternionf footDelta = new Quaternionf().rotationTo(
-                new Vector3f(thirdLink).normalize(), desiredAfterBaseFoot.normalize());
+        Vector3f restToeVector = new Vector3f(
+                LOWER_FOOT_X[index], LOWER_FOOT_Y[index], LOWER_FOOT_Z[index]);
+        Quaternionf footDelta = createFootRotationDelta(
+                baseHip, baseKnee, baseMid, baseFoot, solvedParent, restToeVector, lowerLink);
         Quaternionf solvedFoot = new Quaternionf(baseFoot).mul(footDelta);
 
         applyPartRotation(legs[index], solvedHip);
@@ -1627,14 +1642,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             contacts.supportCenterZ = measuredSupportZ;
             contacts.supportCenterInitialized = true;
         } else {
-            float transferRate = walk > 0.05F ? 0.16F : 0.075F;
+            float transferRate = walk > 0.05F ? 0.12F : 0.055F;
             contacts.supportCenterX = Mth.lerp(transferRate,
                     contacts.supportCenterX, measuredSupportX);
             contacts.supportCenterZ = Mth.lerp(transferRate,
                     contacts.supportCenterZ, measuredSupportZ);
         }
-        float supportLeanX = contacts.supportCenterX * 0.92F
-                + Mth.sin(cycle * 3.0F - 0.55F) * 0.035F;
+        float supportLeanX = contacts.supportCenterX * 0.75F
+                + Mth.sin(cycle * 3.0F - 0.55F) * 0.012F;
         float supportLeanZ = contacts.supportCenterZ;
         float tripodCenterZ = (FOOT_LOCAL_Z[0] + FOOT_LOCAL_Z[1] + FOOT_LOCAL_Z[2]) / 3.0F;
         float supportForeAftOffset = supportLeanZ - tripodCenterZ;
@@ -1677,34 +1692,34 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         // Shift the complete chassis toward the loaded tripod and roll it over that support.
         // The planted-foot IK below compensates for this transform, keeping soles on the ground.
-        assembly.x = (supportLeanX * Mth.lerp(fastBlend, 6.40F, 7.47F)
-                - turnLoad * 1.85F) * MOTION_SCALE * walk;
+        assembly.x = (supportLeanX * Mth.lerp(fastBlend, 5.00F, 5.80F)
+                - turnLoad * 1.30F) * MOTION_SCALE * walk;
         // A larger vertical load transfer makes the tower settle over its planted legs.
         assembly.y = ROOT_Y + idle * 0.07F * MOTION_SCALE
-                 + liftBob * Mth.lerp(fastBlend, 1.18F, 1.48F) * MOTION_SCALE * walk
-                 + landingRebound * 1.65F * MOTION_SCALE * walk
-                - footfallImpact * Mth.lerp(fastBlend, 8.40F, 10.20F) * MOTION_SCALE * walk
-                - takeoffLoad * 2.70F * MOTION_SCALE * walk
+                 + liftBob * Mth.lerp(fastBlend, 0.90F, 1.05F) * MOTION_SCALE * walk
+                 + landingRebound * 0.90F * MOTION_SCALE * walk
+                - footfallImpact * Mth.lerp(fastBlend, 5.00F, 5.80F) * MOTION_SCALE * walk
+                - takeoffLoad * 1.40F * MOTION_SCALE * walk
                 - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.40F * MOTION_SCALE;
         // A planted leg punches the chassis backward; the delayed rebound catches up
         // after the impact while the next leg is already preparing to lift.
-        float supportPitchShift = Mth.clamp(supportForeAftOffset * 0.18F, -0.75F, 0.75F);
-        assembly.z = (strideRock * 1.05F + supportPitchShift - footfallImpact * 2.10F
-                + takeoffLoad * 0.82F - landingRebound * 0.34F) * MOTION_SCALE * walk;
-        assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.060F, 0.078F) * walk
-                + takeoffLoad * 0.018F * walk - footfallImpact * 0.026F * walk
-                + landingRebound * 0.006F * walk
-                + Mth.clamp(-supportLeanZ * 0.004F, -0.018F, 0.018F) * walk
-                + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
-                + (slowSway * 0.008F) * (1.0F - walk)
-                - turnLoad * 0.014F * walk;
-        assembly.zRot = Mth.clamp(supportLeanX * Mth.lerp(fastBlend, 0.078F, 0.105F),
-                -Mth.lerp(fastBlend, 0.105F, 0.135F), Mth.lerp(fastBlend, 0.105F, 0.135F)) * walk
-                + Mth.clamp(terrainSlopeX * 0.075F, -0.035F, 0.035F)
-                + Mth.sin(ageInTicks * 0.013F) * 0.006F
-                + turnLoad * 0.052F * walk;
+        float supportPitchShift = Mth.clamp(supportForeAftOffset * 0.12F, -0.55F, 0.55F);
+        assembly.z = (strideRock * 0.72F + supportPitchShift - footfallImpact * 1.20F
+                + takeoffLoad * 0.45F - landingRebound * 0.18F) * MOTION_SCALE * walk;
+        assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.035F, 0.045F) * walk
+                + takeoffLoad * 0.010F * walk - footfallImpact * 0.014F * walk
+                + landingRebound * 0.003F * walk
+                + Mth.clamp(-supportLeanZ * 0.003F, -0.012F, 0.012F) * walk
+                + Mth.clamp(terrainSlopeZ * 0.050F, -0.025F, 0.025F)
+                + (slowSway * 0.004F) * (1.0F - walk)
+                - turnLoad * 0.008F * walk;
+        assembly.zRot = Mth.clamp(supportLeanX * Mth.lerp(fastBlend, 0.045F, 0.060F),
+                -Mth.lerp(fastBlend, 0.070F, 0.085F), Mth.lerp(fastBlend, 0.070F, 0.085F)) * walk
+                + Mth.clamp(terrainSlopeX * 0.050F, -0.025F, 0.025F)
+                + Mth.sin(ageInTicks * 0.013F) * 0.003F
+                + turnLoad * 0.030F * walk;
         // The entire tower counter-rotates a fraction behind the lower chassis.
-        assembly.yRot = baseAssemblyY - turnLoad * 0.034F * walk;
+        assembly.yRot = baseAssemblyY - turnLoad * 0.020F * walk;
 
         // The sensor scans independently and counteracts a fraction of the body's pitch.
         // The sensor has a longer mechanical travel than a humanoid head and visibly
@@ -1715,16 +1730,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 : rayState == 2 ? 1.0F - rayProgress * 0.16F : 0.0F;
         float rayRecoil = rayState == 2 ? Mth.sin(ageInTicks * 1.45F) * 0.025F : 0.0F;
         sensor.xRot = baseSensorX + headPitch * 0.0050F - assembly.xRot * 0.56F
-                + footfallImpact * 0.012F
-                + Mth.sin(ageInTicks * 0.010F) * (walk > 0.05F ? 0.064F : 0.125F)
-                + Mth.sin(ageInTicks * 0.027F) * (walk > 0.05F ? 0.014F : 0.022F)
-                + rayLoad * 0.040F + rayRecoil;
+                + footfallImpact * 0.006F
+                + Mth.sin(ageInTicks * 0.010F) * (walk > 0.05F ? 0.035F : 0.050F)
+                + Mth.sin(ageInTicks * 0.027F) * (walk > 0.05F ? 0.006F : 0.009F)
+                + rayLoad * 0.040F + rayRecoil * 0.60F;
         sensor.yRot = baseSensorY + netHeadYaw * 0.0058F
-                + Mth.sin(ageInTicks * 0.007F) * 0.105F
-                + Mth.sin(ageInTicks * 0.019F) * 0.020F
-                - turnLoad * 0.026F * walk;
-        sensor.zRot = baseSensorZ - assembly.zRot * 0.55F - rayLoad * 0.018F;
-        float sensorServo = Mth.sin(ageInTicks * 0.015F) * (walk > 0.05F ? 0.032F : 0.052F);
+                + Mth.sin(ageInTicks * 0.007F) * 0.055F
+                + Mth.sin(ageInTicks * 0.019F) * 0.009F
+                - turnLoad * 0.015F * walk;
+        sensor.zRot = baseSensorZ - assembly.zRot * 0.55F - rayLoad * 0.010F;
+        float sensorServo = Mth.sin(ageInTicks * 0.015F) * (walk > 0.05F ? 0.014F : 0.022F);
         leftSide.zRot = baseLeftZ + sensorServo + footfallImpact * 0.012F + rayLoad * 0.026F;
         rightSide.zRot = baseRightZ - sensorServo - footfallImpact * 0.012F - rayLoad * 0.026F;
 

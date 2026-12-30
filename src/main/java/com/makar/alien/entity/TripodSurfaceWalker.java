@@ -28,7 +28,7 @@ public final class TripodSurfaceWalker {
     public static final int LEG_COUNT = TripodGaitController.LEG_COUNT;
 
     // Source-measured distal sole centres in the Blockbench model's local frame.
-    private static final float[] FOOT_X = {-5.136999F, -0.302282F, 6.965571F};
+    private static final float[] FOOT_X = {-5.136999F, -0.302282F, 5.699946F};
     private static final float[] FOOT_Z = {-6.377282F, 2.352622F, -6.377269F};
     private static final float[] PHASE = {0.0F, Mth.TWO_PI / 3.0F, Mth.TWO_PI * 2.0F / 3.0F};
 
