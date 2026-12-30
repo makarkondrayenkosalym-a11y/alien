@@ -1,6 +1,11 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.1.1
+**Version:** 3.1.2
+
+## 3.1.2 — Ground-reachable leg rig
+- Recalibrated the model root against the three actual rotated Blockbench beam endpoints. The prior root offset placed the hips about 14.7 blocks beyond the full leg-chain reach, so stance IK had to clamp feet above their ground anchors.
+- Lowered the entire rig by about 14.7 blocks relative to the entity origin. The three beam endpoints now sit within roughly half a block of the ground plane before IK correction, giving the joints enough reach to plant all feet.
+- Updated render gait scaling to honor the 1.32× pursuit ceiling from 3.1.1.
 
 ## 3.1.1 — Long-distance film gait
 - Increased the planted sweep from 24 to 30 blocks, the toe lift from 4.2 to 5 blocks and the outward recovery arc from 2.8 to 3.3 blocks. The leg now reaches farther before the chassis is pulled after it.
