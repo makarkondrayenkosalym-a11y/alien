@@ -1,6 +1,11 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.0.9
+**Version:** 3.1.0
+
+## 3.1.0 — Loaded-foot balance and asymmetric recovery
+- Chassis lean, roll, pitch and terrain balance now use the exact server-published positions of the two planted feet, including their real fore/aft stride offsets and height differences.
+- The swing lift now gathers the toe early and lowers it over a longer arc, with smooth acceleration at lift-off, the top and touchdown.
+- The hock folds more deeply while the foot is airborne, then releases for a deliberate ground plant.
 
 ## 3.0.9 — Film-weight gait and authoritative foot contacts
 - The server now synchronizes all three planted world-space foot anchors. Client IK uses those exact contacts rather than re-guessing a different block with a local raycast.
