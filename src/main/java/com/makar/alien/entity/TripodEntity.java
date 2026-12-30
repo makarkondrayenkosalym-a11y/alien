@@ -73,7 +73,7 @@ public final class TripodEntity extends IronGolem {
     public TripodEntity(EntityType<? extends IronGolem> type, Level level) {
         super(type, level);
         this.xpReward = 48;
-        // A 60-block tower with a wide, multi-jointed three-leg chassis.
+        // A 72-block tower with a wide, multi-jointed three-leg chassis.
         this.setMaxUpStep(2.0F);
     }
 
@@ -184,7 +184,7 @@ public final class TripodEntity extends IronGolem {
     @Override
     public AABB getBoundingBoxForCulling() {
         // The reaching legs extend well beyond the central body hitbox.
-        return super.getBoundingBoxForCulling().inflate(20.0D, 3.0D, 20.0D);
+        return super.getBoundingBoxForCulling().inflate(24.0D, 4.0D, 24.0D);
     }
 
     @Override
@@ -282,8 +282,8 @@ public final class TripodEntity extends IronGolem {
             serverLevel.sendParticles(ParticleTypes.POOF, impactCenter.x, impactCenter.y + 0.12D,
                     impactCenter.z, 30, 1.65D, 0.22D, 1.65D, 0.024D);
         }
-        final double impactRadius = 9.5D;
-        final double impactHeight = 4.5D;
+        final double impactRadius = 11.4D;
+        final double impactHeight = 5.4D;
         AABB affectedArea = new AABB(
                 impactCenter.x - impactRadius, impactCenter.y - impactHeight, impactCenter.z - impactRadius,
                 impactCenter.x + impactRadius, impactCenter.y + impactHeight, impactCenter.z + impactRadius);
@@ -308,10 +308,10 @@ public final class TripodEntity extends IronGolem {
             double distance = Math.sqrt(distanceSqr);
             // A planted leg is a true physical attack, not just a cosmetic push.
             // The damage falls off toward the edge of the contact shockwave.
-            float stompDamage = (float) (38.0D - 18.0D * (distance / impactRadius));
+            float stompDamage = (float) (42.0D - 20.0D * (distance / impactRadius));
             nearby.hurt(this.damageSources().mobAttack(this), stompDamage);
 
-            double strength = (1.0D - distance / impactRadius) * 1.28D;
+            double strength = (1.0D - distance / impactRadius) * 1.42D;
             if (nearby.isPushable()) {
                 nearby.push(dx / distance * strength, 0.24D * strength, dz / distance * strength);
             }
