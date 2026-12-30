@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 2.5.0
+**Version:** 2.6.0
+
+## 2.6.0 — Heavier cinematic motion and sensor tracking
+- Kept the 72-block three-leg silhouette and expanded the landing response: the central tower now visibly compresses and recoils harder on confirmed foot plants instead of bobbing continuously.
+- Increased the upper sensor's independent pitch/yaw travel and added slower layered scan motion, so it searches the horizon and tracks a target without the entire chassis having to turn.
+- Increased delayed hock/knee folding during obstacle clearance and recovery, emphasizing the long mechanical reach while preserving the rigid multi-joint IK chain and planted-foot contacts.
+- All changes are client animation tuning; server-authoritative foot anchors, surface navigation, collision bounds and damage remain synchronized with the existing 2.5.0 implementation.
 
 ## 2.5.0 — 72-block cinematic scale
 - Enlarged the original three-leg Blockbench rig from 15× to 18×: approximately 72 blocks tall, with matching 24×72-block registered bounds and expanded render culling/shadow coverage.
@@ -52,7 +58,7 @@
 - Each leg now has a hip, primary knee, secondary knee/hock and ankle pivot; the added hock has its own bearing collar and moves as a true child joint.
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
-- Swing feet rise through a 4.75-block eased recovery arc, giving the machine a high, deliberate heavy step.
+- Swing feet rise through a 5.70-block eased recovery arc, giving the machine a high, deliberate heavy step.
 - The three-leg travelling wave remains synchronized with the server gait phase; unsupported landing points are never invented. The swing toe pauses briefly at lift-off, extends during the middle of recovery and completes its downward plant before the next support phase.
 
 ## Independent sensor tracking and heavy turning
