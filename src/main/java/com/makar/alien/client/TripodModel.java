@@ -1138,18 +1138,27 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         Vector3f targetDirection = new Vector3f(ankleTargetLeg).normalize();
         Vector3f fixedTarget = new Vector3f(targetDirection).mul(clampedDistance);
 
-        // Derive the pole from the authored first-knee offset. A fixed world/local X
-        // guess is not valid for all three differently rotated limbs (bone6 in particular).
-        // Using the original joint offset preserves each leg's natural outward bend plane.
-        Vector3f bendDirection = new Vector3f(firstLink)
-                .fma(-firstLink.dot(targetDirection), targetDirection);
+        // Pick the bend side from the hip's actual radial position around the chassis,
+        // not from the source beam's local slant. The knee must bow away from the torso
+        // for all three legs, including bone6 whose authored rotation is unusual.
+        // The arc's first segment travels opposite the pole, so point the pole inward.
+        Vector3f bendDirection = new Vector3f(-hipPosition.x, 0.0F, -hipPosition.z);
+        if (bendDirection.lengthSquared() > 0.0001F) {
+            new Quaternionf(baseHip).invert().transform(bendDirection);
+            bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
+        }
+
+        // If a leg is exactly above the chassis centre or the projection degenerates,
+        // retain the authored joint offset as a safe deterministic fallback.
+        if (bendDirection.lengthSquared() < 0.0001F) {
+            bendDirection.set(firstLink)
+                    .fma(-firstLink.dot(targetDirection), targetDirection);
+        }
         if (bendDirection.lengthSquared() < 0.0001F) {
             bendDirection.set(secondLink)
                     .fma(-secondLink.dot(targetDirection), targetDirection);
         }
         if (bendDirection.lengthSquared() < 0.0001F) {
-            // Choose the cardinal axis least parallel to the target, then project it
-            // onto the plane normal to the reach direction. This cannot collapse to zero.
             float ax = Math.abs(targetDirection.x);
             float ay = Math.abs(targetDirection.y);
             float az = Math.abs(targetDirection.z);
@@ -1163,9 +1172,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
         }
         bendDirection.normalize();
-        // Keep the pole tied to the authored first strut. The arc below starts on the
-        // opposite side of that rest slant, so the outer knees open away from the torso
-        // rather than buckling inward and forcing the hock to make a sharp reverse kink.
 
         Vector3f[] points = new Vector3f[]{
                 new Vector3f(),
