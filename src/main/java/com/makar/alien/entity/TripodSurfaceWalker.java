@@ -281,9 +281,7 @@ public final class TripodSurfaceWalker {
      */
     private void tickStopping() {
         if (!hasSwingingLeg()) {
-            stopping = false;
-            entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false, gaitRate);
+            finishIdleStance();
             return;
         }
 
@@ -309,20 +307,28 @@ public final class TripodSurfaceWalker {
 
         entity.setWalkerMotion(gaitPhase, true, gaitRate);
         if (!hasSwingingLeg()) {
-            stopping = false;
-            entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false, gaitRate);
+            finishIdleStance();
         }
     }
 
+    /**
+     * Lock the walker in the all-feet-down interval only after the server's actual swing
+     * state confirms every leg has landed. Clear the replicated swing marker as a final
+     * guard against a client holding the last lifted pose.
+     */
+    private void finishIdleStance() {
+        stopping = false;
+        entity.clearWalkerSwing();
+        entity.setNoGravity(false);
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.setWalkerMotion(gaitPhase, false, gaitRate);
+    }
+
     private boolean hasSwingingLeg() {
-        float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
+        // Use the authoritative per-leg state, not a phase-only prediction. A route or
+        // collision failure must never freeze a foot that is still in its recovery arc.
         for (int i = 0; i < LEG_COUNT; i++) {
-            float phase = (gaitPhase + PHASE[i]) % Mth.TWO_PI;
-            if (phase < 0.0F) {
-                phase += Mth.TWO_PI;
-            }
-            if (phase >= stanceEnd) {
+            if (isLegActive(i) && swinging[i]) {
                 return true;
             }
         }
