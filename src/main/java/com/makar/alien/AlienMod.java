@@ -37,6 +37,8 @@ public final class AlienMod {
     public static final RegistryObject<SoundEvent> TRIPOD_SERVO = registerSound("tripod_servo");
     public static final RegistryObject<SoundEvent> TRIPOD_HIT = registerSound("tripod_hit");
     public static final RegistryObject<SoundEvent> TRIPOD_SHUTDOWN = registerSound("tripod_shutdown");
+    public static final RegistryObject<SoundEvent> TRIPOD_CHARGE = registerSound("tripod_charge");
+    public static final RegistryObject<SoundEvent> TRIPOD_HEAT_RAY = registerSound("tripod_heat_ray");
 
     private static RegistryObject<SoundEvent> registerSound(String name) {
         return SOUND_EVENTS.register(name, () ->
