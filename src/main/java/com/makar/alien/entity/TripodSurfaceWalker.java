@@ -41,8 +41,10 @@ public final class TripodSurfaceWalker {
             0.0F, Mth.TWO_PI * (1.0F / 3.0F), Mth.TWO_PI * (2.0F / 3.0F)
     };
 
-    // The three legs retain their 120-degree travelling wave and long, loaded stance.
-    public static final float STANCE_FRACTION = 0.78F;
+    // Each leg swings for 28% of the cycle, with a short all-feet-down transfer
+    // window between legs. Since 28% is below the 33.3% phase spacing, swings
+    // can never overlap and the machine always keeps at least two feet planted.
+    public static final float STANCE_FRACTION = 0.72F;
     // The forward sole reaches 28.125 blocks ahead; the recovery lift clears large obstacles.
     public static final float STRIDE_LENGTH = 56.25F;
     public static final float STEP_LIFT = 7.65F;
