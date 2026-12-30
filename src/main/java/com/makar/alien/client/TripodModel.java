@@ -1348,7 +1348,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 + footfallImpact * 0.012F
                 + Mth.sin(ageInTicks * 0.010F) * (walk > 0.05F ? 0.064F : 0.125F)
                 + Mth.sin(ageInTicks * 0.027F) * (walk > 0.05F ? 0.014F : 0.022F);
-        + sensor.yRot = baseSensorY + netHeadYaw * 0.0058F
+        sensor.yRot = baseSensorY + netHeadYaw * 0.0058F;
                 + Mth.sin(ageInTicks * 0.007F) * 0.105F
                 + Mth.sin(ageInTicks * 0.019F) * 0.020F;
         sensor.zRot = baseSensorZ - assembly.zRot * 0.55F;
