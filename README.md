@@ -10,7 +10,7 @@
 
 ## Three-leg surface gait (current 3.0.x rig)
 - The exact Blockbench rig has three active mechanical legs: bone10, bone6 and bone11. There are no hidden spare support legs.
-- One leg at most is in recovery at a time; the other two remain planted on sampled collision surfaces. The 72% stance / 28% swing split and 120-degree phase spacing guarantee non-overlapping swing windows.
+- One leg at most is in recovery at a time; the other two remain planted on sampled collision surfaces. The 70% stance / 30% swing split and 120-degree phase spacing guarantee non-overlapping swing windows.
 - The travelling wave uses a 24-block planted sweep, 4-block toe lift, 3.10-block outward recovery arc and 120-tick base cycle.
 - Server world-space anchors determine the real landing points and footfall effects. Surface queries inspect loaded collision shapes only; unsupported landings are rejected and chunks are never force-loaded.
 - Client FABRIK solves the four-part mechanical strut to the same synchronized foot anchor. The sole aligns to sampled slopes, while the chassis balances over the two actual support contacts.
