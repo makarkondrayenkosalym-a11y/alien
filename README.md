@@ -1,6 +1,15 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.1.9
+**Version:** 3.2.0
+
+## 3.2.0 — Separated gait clock, verified swing paths and render-synchronous IK
+- Added `TripodGaitController` as the single owner of leg phase, speed, step stage and stance/swing progress. The surface walker now handles route planning, loaded-world surface probes, foot anchors and body movement rather than owning a second copy of the gait clock.
+- The gait no longer runs freely when the chassis is blocked. A new take-off waits for a verified landing surface and a swept foot-volume clearance test; if no safe landing is found, the clock holds at take-off and retries on a bounded interval. A swing already in progress is allowed to finish and plant before the machine freezes.
+- The active swing's world heading is synchronized once at take-off. A turning chassis can no longer rotate the airborne foot arc sideways halfway through its flight. Player-directed stomps must fit the normal one-step reach and pass the same clearance test.
+- Client IK now uses Minecraft's interpolated entity position and yaw, interpolates the synchronized swing progress between ticks, and gradually aligns the toe to the landing surface normal. This removes the mismatch between server-world foot anchors and a client model drawn at an older interpolated entity transform.
+- With one leg airborne, the visual chassis balance projects onto the line between the two planted supports instead of leaning to their midpoint. Collision-shape probes remain tick-bounded; the new swept-step retry is throttled and never force-loads chunks.
+- Added deterministic gait tests for two-support stability, non-overlapping swing windows, stage coverage, stride speed and pause/resume phase behavior.
+- Keeps the original Blockbench model, all three segmented legs, 81-block scale, Forge 1.20.1 / 47.2.0, AI goals, heat ray, stomp damage, particles and mechanical sounds. No GeckoLib dependency or animation JSON is used: this repository uses its custom vanilla `HierarchicalModel` and `MobRenderer`.
 
 ## 3.1.9 — Radial outward knee plane
 - Replaced the bend-side guess based on the source beam's local slant with a radial pole derived from each hip's position around the chassis. The pole is transformed into the leg's neutral local frame before solving, so all three knees bow away from the central body even when one leg has a very different authored rotation.
@@ -98,4 +107,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.9\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.0\`.
