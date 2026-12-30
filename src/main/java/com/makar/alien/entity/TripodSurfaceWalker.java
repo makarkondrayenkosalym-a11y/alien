@@ -224,7 +224,7 @@ public final class TripodSurfaceWalker {
             heading = heading.normalize();
             float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
             yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
-            // A 72-block machine turns with deliberate inertia; hard turns temporarily slow the gait.
+            // An 81-block machine turns with deliberate inertia; hard turns temporarily slow the gait.
             entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -1.45F, 1.45F));
         }
 
@@ -641,7 +641,7 @@ public final class TripodSurfaceWalker {
             return null;
         }
 
-        // Do not order a leg beyond its practical extended pose. The 40-block cycle remains
+        // Do not order a leg beyond its practical extended pose. The 56.25-block cycle remains
         // the ordinary stride, while a player-directed stomp stays inside the rigid rig's reach.
         final double maximumStrikeReach = TripodScale.MAX_STOMP_REACH;
         double dx = target.getX() - supportBody.x;
