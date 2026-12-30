@@ -945,7 +945,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             cache.anchorInitialized[index] = true;
         }
 
-        boolean isSwing = step >= stanceEnd && walk > 0.035F;
+        boolean isSwing = entity.isWalkerSwinging(index);
         if (isSwing && !cache.swinging[index]) {
             cache.swinging[index] = true;
             cache.swingStarts[index] = cache.footAnchors[index];
@@ -1314,7 +1314,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             if (step < 0.0F) {
                 step += Mth.TWO_PI;
             }
-            if (step < stanceEnd) {
+            if (!entity.isWalkerSwinging(i)) {
                 float footX = FOOT_LOCAL_X[i];
                 float footZ = FOOT_LOCAL_Z[i];
                 float footHeight = contacts.heightDelta[i];
@@ -1441,7 +1441,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float lift;
             float touchdown;
             float support;
-            if (step < stanceEnd) {
+            if (!entity.isWalkerSwinging(i)) {
                 // A mostly linear planted sweep reduces foot skating while the chassis advances.
                 float stance = step / stanceEnd;
                 stride = 0.40F - stance * 0.80F;
