@@ -17,8 +17,6 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.player.Player;
@@ -364,8 +362,6 @@ public final class TripodEntity extends IronGolem {
     protected void registerGoals() {
         this.goalSelector.addGoal(1, new FollowPlayerGoal(this));
         this.goalSelector.addGoal(5, new LongPatrolGoal(this));
-        this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 64.0F));
-        this.goalSelector.addGoal(9, new RandomLookAroundGoal(this));
     }
 
     @Override
@@ -532,7 +528,8 @@ public final class TripodEntity extends IronGolem {
                 return;
             }
 
-            this.getLookControl().setLookAt(this.heatRayTarget, 12.0F, 12.0F);
+            // The heat-ray endpoint is aimed from this synchronized target position.
+            // Do not rotate the chassis through vanilla LookControl while the weapon charges.
             this.heatRayLockedPoint = this.heatRayTarget.getBoundingBox().getCenter();
             this.heatRayChargeTicks++;
             this.entityData.set(DATA_HEAT_RAY_PROGRESS,
@@ -806,7 +803,7 @@ public final class TripodEntity extends IronGolem {
 
         private FollowPlayerGoal(TripodEntity walker) {
             this.walker = walker;
-            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+            this.setFlags(EnumSet.of(Flag.MOVE));
         }
 
         @Override
@@ -839,8 +836,8 @@ public final class TripodEntity extends IronGolem {
                 return;
             }
 
-            // Let the upper sensor track the subject independently from the chassis.
-            this.walker.getLookControl().setLookAt(this.target, 26.0F, 38.0F);
+            // Chassis yaw belongs exclusively to TripodSurfaceWalker. Vanilla LookControl
+            // also rotated Mob.yRot every tick, fighting the foot-anchored steering.
             if (this.repathDelay-- > 0) {
                 return;
             }
@@ -879,7 +876,7 @@ public final class TripodEntity extends IronGolem {
 
         private LongPatrolGoal(TripodEntity walker) {
             this.walker = walker;
-            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+            this.setFlags(EnumSet.of(Flag.MOVE));
         }
 
         @Override

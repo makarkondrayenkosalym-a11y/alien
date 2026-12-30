@@ -63,6 +63,7 @@ public final class TripodSurfaceWalker {
 
     private final TripodEntity entity;
     private final TripodGaitController gait = new TripodGaitController();
+    private final TripodTurnController turn = new TripodTurnController();
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
     private final Vec3[] footAnchors = new Vec3[LEG_COUNT];
     private final Vec3[] swingStarts = new Vec3[LEG_COUNT];
@@ -132,7 +133,10 @@ public final class TripodSurfaceWalker {
                 tickStopping();
                 return;
             }
+            turn.tick(0.0F);
             entity.setNoGravity(false);
+            entity.setYBodyRot(entity.getYRot());
+            entity.setYHeadRot(entity.getYRot());
             entity.setWalkerMotion(gait.phase(), false, gait.rate());
             return;
         }
@@ -175,7 +179,7 @@ public final class TripodSurfaceWalker {
             routeIndex++;
         }
 
-        Vec3 waypoint = route.get(Math.min(routeIndex, route.size() - 1)).center();
+        Vec3 waypoint = selectLookAheadWaypoint(body);
         Vec3 heading = new Vec3(waypoint.x - body.x, 0.0D, waypoint.z - body.z);
         if (heading.lengthSqr() < 0.01D) {
             heading = new Vec3(destination.x - body.x, 0.0D, destination.z - body.z);
@@ -185,8 +189,7 @@ public final class TripodSurfaceWalker {
             heading = heading.normalize();
             float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
             yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
-            // An 81-block machine turns with deliberate inertia; hard turns temporarily slow the gait.
-            entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -1.45F, 1.45F));
+            applyInertialTurn(yawDelta);
         }
 
         double remainingDistance = Math.sqrt(horizontalDistanceSqr(body, destination));
@@ -253,6 +256,57 @@ public final class TripodSurfaceWalker {
                 && Math.abs(entity.getY() - destination.y) < 3.0D) {
             clearDestination();
         }
+    }
+
+    /**
+     * Aim several route nodes ahead when the corridor is clear. A* returns a block-by-block
+     * path; steering at every adjacent node makes a giant machine weave left/right along the
+     * grid. The corridor probe keeps this shortcut honest around walls, cliffs and gaps.
+     */
+    private Vec3 selectLookAheadWaypoint(Vec3 body) {
+        int lastCandidate = Math.min(route.size() - 1, routeIndex + 8);
+        Vec3 chosen = route.get(Math.min(routeIndex, route.size() - 1)).center();
+        for (int i = routeIndex + 1; i <= lastCandidate; i++) {
+            Vec3 candidate = route.get(i).center();
+            if (horizontalDistanceSqr(body, candidate) > 144.0D
+                    || Math.abs(candidate.y - body.y) > 2.25D) {
+                break;
+            }
+            if (!hasClearGroundCorridor(body, candidate)) {
+                break;
+            }
+            chosen = candidate;
+        }
+        return chosen;
+    }
+
+    private boolean hasClearGroundCorridor(Vec3 start, Vec3 end) {
+        double distance = Math.sqrt(horizontalDistanceSqr(start, end));
+        int samples = Math.max(1, Mth.ceil((float) (distance / 2.0D)));
+        for (int i = 1; i <= samples; i++) {
+            double t = i / (double) samples;
+            double x = Mth.lerp(t, start.x, end.x);
+            double z = Mth.lerp(t, start.z, end.z);
+            double expectedY = Mth.lerp(t, start.y, end.y);
+            Vec3 support = sampleLandingSurface(x, z, expectedY);
+            if (support == null || Math.abs(support.y - expectedY) > 2.25D
+                    || !bodyClearAt(x, expectedY, z)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Apply angular acceleration/braking and keep Minecraft's body/head yaw in sync. */
+    private void applyInertialTurn(float yawError) {
+        float yawStep = turn.tick(yawError);
+        if (Math.abs(yawStep) < 0.0001F) {
+            return;
+        }
+        float yaw = entity.getYRot() + yawStep;
+        entity.setYRot(yaw);
+        entity.setYBodyRot(yaw);
+        entity.setYHeadRot(yaw);
     }
 
     /**
@@ -379,7 +433,7 @@ public final class TripodSurfaceWalker {
         float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
         float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
         gait.updateRate(distance, yawDelta);
-        entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -2.4F, 2.4F));
+        applyInertialTurn(yawDelta);
 
         // Validate the chassis step first. A failed terrain probe must not start a new
         // airborne leg cycle that then has to be awkwardly cancelled by the stop routine.

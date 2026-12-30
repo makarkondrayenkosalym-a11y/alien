@@ -44,6 +44,17 @@ class TripodModelKinematicsTest {
     }
 
     @Test
+    void bendPoleDoesNotFlipWhenTheCandidateCrossesItsPreviousSide() {
+        Vector3f target = new Vector3f(0.0F, 1.0F, 0.0F);
+        Vector3f previous = new Vector3f(1.0F, 0.0F, 0.0F);
+        Vector3f candidateOnOppositeSide = new Vector3f(-1.0F, 0.0F, 0.0F);
+        Vector3f stable = TripodModel.stabilizeBendPole(
+                candidateOnOppositeSide, target, previous);
+        assertTrue(stable.dot(previous) > 0.999F);
+        assertEquals(1.0F, stable.length(), 0.0001F);
+    }
+
+    @Test
     void eulerBranchCrossingPiDoesNotCreateAFullTurn() {
         float previous = (float) Math.PI - 0.01F;
         float rawNextFrame = (float) -Math.PI + 0.01F;

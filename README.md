@@ -1,6 +1,13 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.2.3
+**Version:** 3.2.4
+
+## 3.2.4 — Grounded steering, route smoothing and stable knee planes
+- Removed the competing vanilla LookControl yaw path, including heat-ray charging. The surface walker now owns chassis heading and synchronizes entity/body/head yaw together.
+- Added angular acceleration and braking instead of snapping the 81-block chassis toward each one-block route node.
+- The walker steers toward the furthest collision-checked look-ahead point, reducing grid-shaped zig-zagging, and its gait cadence brakes before the player stand-off distance.
+- Preserved each leg's IK bend plane across near-straight singularities so the rear limb cannot suddenly fold across the chassis.
+- Kept the authored toe vector in its actual assembly frame; only the terrain-slope correction is transformed into the chassis frame.
 
 ## 3.2.3 — Lock the feet to ground and stop joint branch flips
 - A missing server-side foot anchor no longer disables the client IK. The renderer performs a visual-only collision-shape probe and seats the foot against the nearest real surface without inventing a network/physics support point.
@@ -125,4 +132,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.3\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.4\`.

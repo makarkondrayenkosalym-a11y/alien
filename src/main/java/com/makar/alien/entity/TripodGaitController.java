@@ -16,8 +16,8 @@ public final class TripodGaitController {
     public static final float STRIDE_LENGTH = 18.0F;
     public static final float STEP_LIFT = 6.0F;
     public static final float GAIT_RATE = Mth.TWO_PI / 160.0F;
-    public static final float MIN_RATE_MULTIPLIER = 0.80F;
-    public static final float MAX_RATE_MULTIPLIER = 1.32F;
+    public static final float MIN_RATE_MULTIPLIER = 0.34F;
+    public static final float MAX_RATE_MULTIPLIER = 1.18F;
 
     private static final float SWING_SIDE_REACH = 2.3F;
     private static final float[] PHASE_OFFSETS = {
@@ -93,13 +93,14 @@ public final class TripodGaitController {
     }
 
     public void updateRate(double remainingDistance, float yawDelta) {
-        float urgency = Mth.clamp((float) ((remainingDistance - 24.0D) / 136.0D), 0.0F, 1.0F);
-        float distanceMultiplier = Mth.lerp(urgency, 0.82F, MAX_RATE_MULTIPLIER);
-        float turnLoad = Mth.clamp(Math.abs(yawDelta) / 120.0F, 0.0F, 1.0F);
-        float turnMultiplier = 1.0F - turnLoad * 0.34F;
+        // Begin braking before the body reaches its stand-off point.
+        float approach = Mth.clamp((float) ((remainingDistance - 2.5D) / 18.0D), 0.0F, 1.0F);
+        float distanceMultiplier = Mth.lerp(approach, 0.38F, MAX_RATE_MULTIPLIER);
+        float turnLoad = Mth.clamp(Math.abs(yawDelta) / 105.0F, 0.0F, 1.0F);
+        float turnMultiplier = 1.0F - turnLoad * 0.32F;
         float targetMultiplier = Mth.clamp(distanceMultiplier * turnMultiplier,
                 MIN_RATE_MULTIPLIER, MAX_RATE_MULTIPLIER);
-        rate = Mth.lerp(0.055F, rate, GAIT_RATE * targetMultiplier);
+        rate = Mth.lerp(0.12F, rate, GAIT_RATE * targetMultiplier);
     }
 
     public float speedMultiplier() {

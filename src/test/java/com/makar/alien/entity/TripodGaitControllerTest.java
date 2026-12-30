@@ -72,4 +72,17 @@ class TripodGaitControllerTest {
                 / (160.0D * TripodGaitController.STANCE_FRACTION);
         assertEquals(expected, gait.strideSpeedPerTick(), 0.000001D);
     }
+    @Test
+    void gaitBrakesAsTheTripodApproachesItsDestination() {
+        TripodGaitController gait = new TripodGaitController();
+        gait.updateRate(120.0D, 0.0F);
+        float cruiseRate = gait.rate();
+        for (int i = 0; i < 80; i++) {
+            gait.updateRate(4.0D, 0.0F);
+        }
+        assertTrue(gait.rate() < cruiseRate * 0.75F,
+                "The stride cadence should visibly brake before the stand-off distance");
+        assertTrue(gait.rate() >= TripodGaitController.GAIT_RATE
+                * TripodGaitController.MIN_RATE_MULTIPLIER);
+    }
 }

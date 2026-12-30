@@ -8,6 +8,7 @@ import com.makar.alien.AlienMod;
 import com.makar.alien.entity.TripodEntity;
 import com.makar.alien.entity.TripodSurfaceWalker;
 import com.makar.alien.entity.TripodScale;
+import com.makar.alien.entity.TripodGaitController;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
@@ -668,6 +669,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // from appearing as a full mechanical spin when the rear leg crosses a branch.
         private final float[][] jointEuler = new float[TripodSurfaceWalker.LEG_COUNT * 4][3];
         private final boolean[] jointEulerInitialized = new boolean[TripodSurfaceWalker.LEG_COUNT * 4];
+        private final float[][] bendPole = new float[TripodSurfaceWalker.LEG_COUNT][3];
+        private final boolean[] bendPoleInitialized = new boolean[TripodSurfaceWalker.LEG_COUNT];
         private double lastEntityX;
         private double lastEntityY;
         private double lastEntityZ;
@@ -996,6 +999,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     for (int joint = 0; joint < 4; joint++) {
                         cache.jointEulerInitialized[jointBase + joint] = false;
                     }
+                    cache.bendPoleInitialized[i] = false;
                 }
             }
         }
@@ -1103,7 +1107,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             Vec3 blended = start.lerp(target, reach);
             Vec3 sideArc = TripodSurfaceWalker.swingSideOffset(
                     index, activeSwingProgress, entity.getWalkerSwingYaw());
-            float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.32F);
+            float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE,
+                    TripodGaitController.MIN_RATE_MULTIPLIER, TripodGaitController.MAX_RATE_MULTIPLIER);
             double lift = TripodSurfaceWalker.STEP_LIFT
                     * TripodSurfaceWalker.swingLiftFactor(activeSwingProgress)
                     * (1.0D + (pace - 1.0F) * 0.08D);
@@ -1148,6 +1153,41 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
      * JOML's generic rotationTo is free to choose either perpendicular axis at that
      * singularity; a tiny numerical change can then flip a long mechanical limb.
      */
+    static Vector3f stabilizeBendPole(Vector3f candidate, Vector3f targetDirection,
+                                      Vector3f previousPole) {
+        Vector3f target = new Vector3f(targetDirection);
+        if (target.lengthSquared() < 1.0E-8F) {
+            return previousPole != null && previousPole.lengthSquared() > 1.0E-8F
+                    ? new Vector3f(previousPole).normalize()
+                    : new Vector3f(1.0F, 0.0F, 0.0F);
+        }
+        target.normalize();
+        Vector3f pole = new Vector3f(candidate)
+                .fma(-candidate.dot(target), target);
+        if (pole.lengthSquared() < 1.0E-6F && previousPole != null) {
+            pole.set(previousPole).fma(-previousPole.dot(target), target);
+        }
+        if (pole.lengthSquared() < 1.0E-6F) {
+            Vector3f basis = Math.abs(target.x) < 0.80F
+                    ? new Vector3f(1.0F, 0.0F, 0.0F)
+                    : new Vector3f(0.0F, 0.0F, 1.0F);
+            pole.set(basis).fma(-basis.dot(target), target);
+        }
+        pole.normalize();
+        if (previousPole != null && previousPole.lengthSquared() > 1.0E-6F) {
+            Vector3f previous = new Vector3f(previousPole)
+                    .fma(-previousPole.dot(target), target);
+            if (previous.lengthSquared() > 1.0E-6F) {
+                previous.normalize();
+                if (pole.dot(previous) < 0.0F) {
+                    pole.negate();
+                }
+                pole.lerp(previous, 0.62F).normalize();
+            }
+        }
+        return pole;
+    }
+
     static Quaternionf stableRotationTo(Vector3f from, Vector3f to) {
         if (from == null || to == null
                 || from.lengthSquared() < 1.0E-8F || to.lengthSquared() < 1.0E-8F
@@ -1223,11 +1263,17 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // assembly space into the support frame used by the leg IK.
         float localSlopeX = cos * worldSlopeX - sin * worldSlopeZ;
         float localSlopeZ = sin * worldSlopeX + cos * worldSlopeZ;
+        // LOWER_FOOT is measured in the authored assembly frame. The foot target above
+        // has already been inverse-rotated into that frame, so rotating this rest vector
+        // again would shear the long toe away from its own ground anchor when the chassis
+        // pitches or rolls. Only the terrain-slope correction starts in entity-local space.
         Vector3f lowerLink = new Vector3f(
-                LOWER_FOOT_X[index] + localSlopeX * LOWER_FOOT_Y[index],
-                LOWER_FOOT_Y[index],
-                LOWER_FOOT_Z[index] + localSlopeZ * LOWER_FOOT_Y[index]);
-        inverseAssemblyRotation.transform(lowerLink);
+                LOWER_FOOT_X[index], LOWER_FOOT_Y[index], LOWER_FOOT_Z[index]);
+        Vector3f slopeCorrection = new Vector3f(
+                localSlopeX * LOWER_FOOT_Y[index], 0.0F,
+                localSlopeZ * LOWER_FOOT_Y[index]);
+        inverseAssemblyRotation.transform(slopeCorrection);
+        lowerLink.add(slopeCorrection);
         Vector3f ankleTargetAssembly = new Vector3f(targetFromHip).sub(lowerLink);
 
         Vector3f ankleTargetLeg = new Quaternionf(baseHip).invert()
@@ -1280,6 +1326,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
         }
         bendDirection.normalize();
+        bendDirection = stabilizeBendPole(
+                bendDirection, targetDirection,
+                cache.bendPoleInitialized[index]
+                        ? new Vector3f(cache.bendPole[index][0],
+                                cache.bendPole[index][1], cache.bendPole[index][2])
+                        : null);
+        cache.bendPole[index][0] = bendDirection.x;
+        cache.bendPole[index][1] = bendDirection.y;
+        cache.bendPole[index][2] = bendDirection.z;
+        cache.bendPoleInitialized[index] = true;
 
         Vector3f[] points = new Vector3f[]{
                 new Vector3f(),
@@ -1648,8 +1704,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float targetWalk = entity.isWalkerMoving() ? 1.0F : 0.0F;
         contacts.walkBlend = Mth.lerp(0.12F, contacts.walkBlend, targetWalk);
         float walk = contacts.walkBlend;
-        float gaitSpeed = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.32F);
-        float fastBlend = Mth.clamp((gaitSpeed - 0.80F) / 0.52F, 0.0F, 1.0F);
+        float gaitSpeed = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE,
+                TripodGaitController.MIN_RATE_MULTIPLIER, TripodGaitController.MAX_RATE_MULTIPLIER);
+        float fastBlend = Mth.clamp(
+                (gaitSpeed - TripodGaitController.MIN_RATE_MULTIPLIER)
+                        / (TripodGaitController.MAX_RATE_MULTIPLIER - TripodGaitController.MIN_RATE_MULTIPLIER),
+                0.0F, 1.0F);
         float cycle = getRenderGaitPhase(entity, contacts, ageInTicks);
         updateTurnInertia(entity, contacts, ageInTicks);
         float turnLoad = Mth.clamp(contacts.turnVelocity / 2.45F, -1.0F, 1.0F);
