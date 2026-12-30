@@ -28,7 +28,7 @@ public final class TripodSurfaceWalker {
     public static final int LEG_COUNT = 3;
 
     // Match the enlarged 15x source model so server supports and rendered soles share coordinates.
-    private static final float FOOT_SCALE = 15.0F / 9.0F;
+    private static final float FOOT_SCALE = 18.0F / 9.0F;
     private static final float[] FOOT_X = {
             -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
     };
@@ -44,8 +44,8 @@ public final class TripodSurfaceWalker {
     // The 22% swing windows are separated by 120-degree phase offsets.
     public static final float STANCE_FRACTION = 0.78F;
     // A 40-block sweep lets the leading sole reach roughly 20 blocks ahead.
-    public static final float STRIDE_LENGTH = 40.0F;
-    public static final float STEP_LIFT = 4.75F;
+    public static final float STRIDE_LENGTH = 46.0F;
+    public static final float STEP_LIFT = 5.70F;
 
     /**
      * The toe pauses briefly at lift-off while the knee folds, then extends forward.
@@ -71,11 +71,11 @@ public final class TripodSurfaceWalker {
     public static final float GAIT_RATE = Mth.TWO_PI / 280.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.80F;
     private static final float MAX_GAIT_MULTIPLIER = 1.18F;
-    private static final double MAX_STEP_UP = 11.0D;
-    private static final double MAX_STEP_DOWN = 10.0D;
+    private static final double MAX_STEP_UP = 13.0D;
+    private static final double MAX_STEP_DOWN = 12.0D;
     private static final int MAX_SEARCH_NODES = 1800;
-    private static final int SURFACE_SCAN_UP = 14;
-    private static final int SURFACE_SCAN_DOWN = 10;
+    private static final int SURFACE_SCAN_UP = 16;
+    private static final int SURFACE_SCAN_DOWN = 12;
 
     private final TripodEntity entity;
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
