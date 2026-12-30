@@ -1017,7 +1017,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         }
 
         solveAnchoredLeg(entity, index, worldFoot,
-                cache.surfaceSlopeX[index], cache.surfaceSlopeZ[index]);
+                cache.surfaceSlopeX[index], cache.surfaceSlopeZ[index],
+                isSwing, isSwing
+                        ? Mth.clamp((step - stanceEnd) / (Mth.TWO_PI - stanceEnd), 0.0F, 1.0F)
+                        : 0.0F);
 
         cache.lastEntityX = entityX;
         cache.lastEntityY = entityY;
@@ -1027,7 +1030,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     }
 
     private void solveAnchoredLeg(TripodEntity entity, int index, Vec3 worldFoot,
-                                  float worldSlopeX, float worldSlopeZ) {
+                                  float worldSlopeX, float worldSlopeZ,
+                                  boolean swinging, float swingProgress) {
         // Convert the locked world-space sole point into the model's assembly coordinates.
         float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(renderYaw);
@@ -1135,8 +1139,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         } else {
             hockBend.normalize();
         }
+        // The hock folds dynamically during the airborne part of a stride. It is
+        // strongest around mid-swing, then releases before touchdown so the long
+        // lower strut can reach the landing point instead of snapping straight down.
+        float swingFold = swinging
+                ? Mth.sin(Mth.PI * Mth.clamp(swingProgress, 0.0F, 1.0F)) : 0.0F;
+        float hockFold = 0.20F + swingFold * 0.34F;
         Vector3f middleDirection = new Vector3f(towardTarget)
-                .fma(0.24F, hockBend).normalize();
+                .fma(hockFold, hockBend).normalize();
         points[2].set(points[1]).fma(secondLength, middleDirection);
 
         for (int iteration = 0; iteration < 16; iteration++) {
