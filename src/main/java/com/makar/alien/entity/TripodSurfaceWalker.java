@@ -41,14 +41,14 @@ public final class TripodSurfaceWalker {
             0.0F, Mth.TWO_PI * (1.0F / 3.0F), Mth.TWO_PI * (2.0F / 3.0F)
     };
 
-    // Each leg swings for 28% of the cycle, with a short all-feet-down transfer
+    // Each leg swings for 30% of the cycle, with a short all-feet-down transfer
     // window between legs. Since 28% is below the 33.3% phase spacing, swings
     // can never overlap and the machine always keeps at least two feet planted.
     public static final float STANCE_FRACTION = 0.70F;
     // Keep the airborne arc modest; tall obstacles are routed around rather than stepped onto.
-    public static final float STRIDE_LENGTH = 24.0F;
-    public static final float STEP_LIFT = 4.0F;
-    private static final float SWING_SIDE_REACH = 3.10F;
+    public static final float STRIDE_LENGTH = 18.0F;
+    public static final float STEP_LIFT = 2.5F;
+    private static final float SWING_SIDE_REACH = 2.0F;
     private static final float[] SWING_SIDE_SIGN = {-1.0F, 0.18F, 1.0F};
 
     /**
@@ -76,10 +76,14 @@ public final class TripodSurfaceWalker {
         return t * t * (3.0F - 2.0F * t);
     }
 
-    /** A single smooth lift arc: immediate take-off, clear mid-swing apex, decisive touchdown. */
+    /**
+     * Smooth cycloidal toe lift. Squared sine has zero vertical velocity at both
+     * take-off and touchdown, so the sole does not jerk upward or snap into the ground.
+     */
     public static float swingLiftFactor(float progress) {
         float p = Mth.clamp(progress, 0.0F, 1.0F);
-        return Mth.sin(p * Mth.PI);
+        float arc = Mth.sin(p * Mth.PI);
+        return arc * arc;
     }
 
     public static boolean isLegActive(int index) {
@@ -549,6 +553,7 @@ public final class TripodSurfaceWalker {
 
             if (nowSwinging[i]) {
                 float t = phaseProgress[i];
+                entity.setWalkerSwingProgress(t);
                 float reach = swingReach(t);
                 Vec3 start = swingStarts[i];
                 Vec3 end = swingTargets[i];
