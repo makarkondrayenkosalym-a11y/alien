@@ -1250,8 +1250,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // side of the authored pole. Reflection is an isometry: every segment length and
         // the ankle target remain unchanged, unlike a post-solve positional projection.
         if (points[1].dot(bendDirection) < -0.001F) {
-            reflectJointAcrossReachAxis(points[1], targetDirection, bendDirection);
-            reflectJointAcrossReachAxis(points[2], targetDirection, bendDirection);
+            reflectJointAcrossReachAxis(points[1], bendDirection);
+            reflectJointAcrossReachAxis(points[2], bendDirection);
         }
 
         Vector3f desiredFirstLink = new Vector3f(points[1]).sub(points[0]);
@@ -1318,9 +1318,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
      * Mirror a joint through the hip-to-ankle reach axis inside the selected pole plane.
      * This preserves its distance from the axis and therefore all link lengths.
      */
-    private static void reflectJointAcrossReachAxis(Vector3f point,
-                                                     Vector3f reachAxis,
-                                                     Vector3f pole) {
+    private static void reflectJointAcrossReachAxis(Vector3f point, Vector3f pole) {
         float poleDistance = point.dot(pole);
         point.fma(-2.0F * poleDistance, pole);
     }
