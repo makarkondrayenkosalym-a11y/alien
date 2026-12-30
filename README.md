@@ -1,6 +1,16 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 2.9.0
+**Version:** 3.0.0
+
+## 3.0.0 — 81-block colossal scale, heavier stride and stability
+- Enlarged the original Blockbench rig from 18× to 20.25×: approximately 81 blocks tall, with matching 27×81-block entity bounds, a taller sensor origin and a larger render shadow/culling envelope.
+- Centralized model, foot, entity, sensor, pursuit and combat dimensions in one shared scale definition so client geometry and server traversal cannot silently drift apart.
+- Expanded the planted sweep from 50 to 56.25 blocks, increased the recovery lift from 6.80 to 7.65 blocks and widened the outward recovery arc to 3.10 blocks. The travelling wave now takes 300 ticks, making the larger stride feel slower and more deliberate.
+- Increased the surface route's supported step envelope and kept the central chassis clearance proportional to the larger model. Surface queries still require loaded collision shapes; no chunk is force-loaded and unsupported foot plants remain invalid.
+- Increased footfall impact reach to 17.44 blocks and strengthened the mass-transfer shockwave; the foot still damages only living targets around a confirmed landing point.
+- Extended heat-ray range to 126 blocks and enlarged its effective beam radius in proportion to the new sensor scale.
+- Replaced the renderer's ID-keyed terrain cache with weak entity keys, preventing stale pose reuse when entity IDs are recycled and allowing despawned tripod caches to be collected.
+- Forge 1.20.1 / 47.2.0 / Java 17. The source and CI build are checked; a live in-game animation test is still required.
 
 ## 2.9.0 — Three-dimensional stride and tower inertia
 - Added a wide outward sweep to the moving feet: both outer legs arc sideways during recovery and return to their exact sampled landing points. The small forward leg offset keeps the tripod's three-point silhouette asymmetric.
@@ -47,7 +57,7 @@
 - Spawn command: \`/summon alien:tripod\`
 - Adds the missing inventory model for the tripod spawn egg, using the vanilla spawn-egg template.
 - The entity inherits from Minecraft's \`IronGolem\` class and uses \`MobCategory.MISC\`.
-- Visual model scale: 18.0×. The rendered walker is roughly 72 blocks tall. Its registered selection bounds are 24 blocks wide × 72 blocks tall, and the render culling region is expanded around the long reaching feet.
+- Visual model scale: 20.25×. The rendered walker is roughly 81 blocks tall. Its registered selection bounds are 27 blocks wide × 81 blocks tall, and the render culling region is expanded around the long reaching feet.
 
 ## Articulated movement
 - The supplied exxxe.bbmodel contains exactly three articulated leg groups. Each receives four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an independently animated second knee joint.
@@ -122,4 +132,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-2.3.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.0\`.
