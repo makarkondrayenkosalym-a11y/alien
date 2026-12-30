@@ -46,9 +46,9 @@ public final class TripodSurfaceWalker {
     // can never overlap and the machine always keeps at least two feet planted.
     public static final float STANCE_FRACTION = 0.70F;
     // Long recovery arcs clear uneven terrain while route sampling still rejects unsupported landings.
-    public static final float STRIDE_LENGTH = 24.0F;
-    public static final float STEP_LIFT = 4.2F;
-    private static final float SWING_SIDE_REACH = 2.8F;
+    public static final float STRIDE_LENGTH = 30.0F;
+    public static final float STEP_LIFT = 5.0F;
+    private static final float SWING_SIDE_REACH = 3.3F;
     private static final float[] SWING_SIDE_SIGN = {-1.0F, 0.18F, 1.0F};
 
     /**
@@ -102,7 +102,7 @@ public final class TripodSurfaceWalker {
     // A deliberate 160-tick cycle gives each colossal reach time to extend, plant and load.
     public static final float GAIT_RATE = Mth.TWO_PI / 160.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.80F;
-    private static final float MAX_GAIT_MULTIPLIER = 1.18F;
+    private static final float MAX_GAIT_MULTIPLIER = 1.32F;
     private static final double MAX_STEP_UP = 2.25D;
     private static final double MAX_STEP_DOWN = 3.375D;
     private static final int MAX_SEARCH_NODES = 2000;
@@ -436,10 +436,14 @@ public final class TripodSurfaceWalker {
      * longer-running march; close approaches and sharp turns slow it down to preserve control.
      */
     private void updateGaitRate(double distance, float yawDelta) {
-        float urgency = Mth.clamp((float) ((distance - 20.0D) / 100.0D), 0.0F, 1.0F);
-        float distanceMultiplier = Mth.lerp(urgency, 0.84F, MAX_GAIT_MULTIPLIER);
-        float turnLoad = Mth.clamp(Math.abs(yawDelta) / 135.0F, 0.0F, 1.0F);
-        float turnMultiplier = 1.0F - turnLoad * 0.30F;
+        // The long march builds over a wider pursuit range instead of reaching top speed
+        // almost immediately. At 160+ blocks the tripod uses its full heavy-stride cadence.
+        float urgency = Mth.clamp((float) ((distance - 24.0D) / 136.0D), 0.0F, 1.0F);
+        float distanceMultiplier = Mth.lerp(urgency, 0.82F, MAX_GAIT_MULTIPLIER);
+        // Keep the planted feet loaded during a turn; the body can correct sideways without
+        // forcing the next leg to make an unstable, overly fast cross-step.
+        float turnLoad = Mth.clamp(Math.abs(yawDelta) / 120.0F, 0.0F, 1.0F);
+        float turnMultiplier = 1.0F - turnLoad * 0.34F;
         float targetMultiplier = Mth.clamp(distanceMultiplier * turnMultiplier,
                 MIN_GAIT_MULTIPLIER, MAX_GAIT_MULTIPLIER);
         float targetRate = GAIT_RATE * targetMultiplier;
@@ -621,13 +625,13 @@ public final class TripodSurfaceWalker {
         double forwardDelta = dx * forwardX + dz * forwardZ;
         double lateralDelta = dx * rightX + dz * rightZ;
 
-        // A planted foot stays fixed while the full upper tower is pulled toward it.
-        // The chassis now commits more strongly to the support-foot displacement.
-        // Follow almost all of the planted-foot displacement. The small reserve prevents
-        // the hips from outrunning the anchors while preserving a visible weight-pull.
-        double forwardStep = Mth.clamp(forwardDelta * 0.985D, 0.0D, forwardLimit);
-        double lateralLimit = Math.min(0.045D, forwardLimit * 0.20D);
-        double lateralStep = Mth.clamp(lateralDelta * 0.32D, -lateralLimit, lateralLimit);
+        // The planted feet remain fixed in world space while the tower follows their load.
+        // Allow a small reverse correction and a wider lateral pull so the chassis can
+        // settle over its supports during a turn instead of slipping into a forward-only arc.
+        double reverseLimit = Math.min(0.11D, forwardLimit * 0.28D);
+        double forwardStep = Mth.clamp(forwardDelta * 0.94D, -reverseLimit, forwardLimit);
+        double lateralLimit = Math.min(0.12D, forwardLimit * 0.34D);
+        double lateralStep = Mth.clamp(lateralDelta * 0.46D, -lateralLimit, lateralLimit);
         return new Vec3(
                 forwardX * forwardStep + rightX * lateralStep,
                 0.0D,
