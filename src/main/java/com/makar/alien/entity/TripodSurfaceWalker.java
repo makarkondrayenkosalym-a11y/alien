@@ -223,27 +223,35 @@ public final class TripodSurfaceWalker {
         gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
         updateFootCycle(waypoint.y);
         entity.setWalkerMotion(gaitPhase, true, gaitRate);
-        Vec3 supportedBody = calculateBodyFromSupport();
-        if (supportedBody == null) {
-            stuckTicks++;
-            if (stuckTicks > 20) {
-                routeCooldown = 0;
-                stuckTicks = 0;
-            }
-            return;
+        Vec3 current = entity.position();
+        double desiredStep = Mth.clamp(getStrideSpeedPerTick() * 0.96D, 0.12D, 0.38D);
+        Vec3 next = null;
+
+        // On ordinary ground, translate the chassis toward the actual route waypoint.
+        // The planted-foot IK remains responsible for the visible weight transfer; body
+        // travel no longer depends on the support-centroid estimate being numerically perfect.
+        if (Math.abs(waypoint.y - current.y) <= 1.35D) {
+            next = findGroundedStep(heading, desiredStep);
         }
 
-        Vec3 current = entity.position();
-        double dy = supportedBody.y - current.y;
+        // Keep the original support-driven solver for genuine vertical surface transitions
+        // (logs, trunks and raised terrain), where a flat-ground step is not appropriate.
+        if (next == null && Math.abs(waypoint.y - current.y) > 1.35D) {
+            Vec3 supportedBody = calculateBodyFromSupport();
+            if (supportedBody != null) {
+                double dy = supportedBody.y - current.y;
+                Vec3 horizontalStep = calculateForwardStep(
+                        current, supportedBody, getStrideSpeedPerTick() * 0.96D);
+                double moveY = Mth.clamp(dy * 0.22D, -0.075D, 0.095D);
+                Vec3 candidate = current.add(horizontalStep.x, moveY, horizontalStep.z);
+                if (candidate.distanceToSqr(current) > 0.0001D
+                        && bodyClearAt(candidate.x, candidate.y, candidate.z)) {
+                    next = candidate;
+                }
+            }
+        }
 
-        // The feet provide forward propulsion; lateral support-centroid noise is damped so
-        // the chassis cannot appear to skate sideways while the legs reach and pull it ahead.
-        Vec3 horizontalStep = calculateForwardStep(
-                current, supportedBody, getStrideSpeedPerTick() * 0.96D);
-        double moveY = Mth.clamp(dy * 0.22D, -0.075D, 0.095D);
-        Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
-
-        if (isBodyClearAt(next.x, next.y, next.z)) {
+        if (next != null) {
             entity.setPos(next.x, next.y, next.z);
             entity.resetFallDistance();
             stuckTicks = 0;
@@ -321,6 +329,50 @@ public final class TripodSurfaceWalker {
         return false;
     }
 
+    /**
+     * Find a short, collision-checked step over a real loaded ground surface.
+     * Several shorter probes are attempted so slab edges and uneven terrain do not
+     * make the walker freeze at the first failed full-length sample.
+     */
+    private Vec3 findGroundedStep(Vec3 heading, double desiredDistance) {
+        if (heading == null || heading.lengthSqr() < 0.0001D) {
+            return null;
+        }
+        Vec3 direction = new Vec3(heading.x, 0.0D, heading.z).normalize();
+        Vec3 current = entity.position();
+        double[] backoff = {1.0D, 0.72D, 0.48D, 0.28D, 0.14D};
+
+        for (double fraction : backoff) {
+            double distance = Math.min(desiredDistance * fraction, 0.40D);
+            if (distance < 0.025D) {
+                continue;
+            }
+
+            double x = current.x + direction.x * distance;
+            double z = current.z + direction.z * distance;
+            Vec3 support = sampleLandingSurface(x, z, current.y);
+            if (support == null) {
+                continue;
+            }
+
+            double heightDelta = support.y - current.y;
+            if (heightDelta > 1.35D || heightDelta < -1.60D) {
+                continue;
+            }
+
+            // Ease onto the sampled height instead of snapping the whole 81-block rig.
+            double moveY = Mth.clamp(heightDelta * 0.30D, -0.18D, 0.18D);
+            Vec3 candidate = new Vec3(x, current.y + moveY, z);
+            if (candidate.distanceToSqr(current) < 0.0001D) {
+                continue;
+            }
+            if (bodyClearAt(candidate.x, candidate.y, candidate.z)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
     private boolean tryDirectGroundFallback() {
         Vec3 current = entity.position();
         Vec3 toTarget = new Vec3(destination.x - current.x, 0.0D, destination.z - current.z);
@@ -337,39 +389,19 @@ public final class TripodSurfaceWalker {
         updateGaitRate(distance, yawDelta);
         entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -2.4F, 2.4F));
 
-        // The surface graph can legitimately fail to connect very distant or irregular samples.
-        // Do not freeze the whole machine in that case: take a short, collision-checked ground
-        // step toward the destination and keep the same synchronized three-leg gait running.
-        double stepDistance = Math.min(Mth.clamp(getStrideSpeedPerTick(), 0.12D, 0.34D), distance);
-        double probeX = current.x + heading.x * stepDistance;
-        double probeZ = current.z + heading.z * stepDistance;
-        SurfaceNode support = nearestSurface(Mth.floor(probeX), Mth.floor(probeZ), current.y);
-        if (support == null) {
-            support = nearestSurface(Mth.floor(current.x), Mth.floor(current.z), current.y);
-        }
-        if (support == null) {
+        // Validate the chassis step first. A failed terrain probe must not start a new
+        // airborne leg cycle that then has to be awkwardly cancelled by the stop routine.
+        Vec3 next = findGroundedStep(heading,
+                Math.min(Mth.clamp(getStrideSpeedPerTick(), 0.12D, 0.34D), distance));
+        if (next == null) {
             entity.setNoGravity(false);
             entity.setWalkerMotion(gaitPhase, false, gaitRate);
             return false;
         }
 
-        double heightDelta = support.y() - current.y;
-        if (heightDelta > 1.1D || heightDelta < -1.35D) {
-            entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false, gaitRate);
-            return false;
-        }
-
+        double preferredY = next.y;
         gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
-        updateFootCycle(support.y());
-        double moveY = Mth.clamp(heightDelta * 0.22D, -0.055D, 0.075D);
-        Vec3 next = current.add(heading.x * stepDistance, moveY, heading.z * stepDistance);
-        if (!bodyClearAt(next.x, next.y, next.z)) {
-            entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false, gaitRate);
-            return false;
-        }
-
+        updateFootCycle(preferredY);
         entity.setNoGravity(true);
         entity.setDeltaMovement(Vec3.ZERO);
         entity.setPos(next.x, next.y, next.z);
