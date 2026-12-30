@@ -387,7 +387,7 @@ public final class TripodEntity extends IronGolem {
                 this.entityData.set(DATA_HEAT_RAY_STATE, 2);
                 this.heatRayFireTicks = 0;
                 this.entityData.set(DATA_HEAT_RAY_PROGRESS, 0.0F);
-                this.playSound(AlienMod.TRIPOD_HIT.get(), 8.0F, 0.42F);
+                this.playSound(AlienMod.TRIPOD_HEAT_RAY.get(), 8.0F, 0.52F);
             }
             return;
         }
@@ -458,7 +458,7 @@ public final class TripodEntity extends IronGolem {
         this.heatRayCooldown = 20 * 12;
         this.entityData.set(DATA_HEAT_RAY_STATE, 1);
         this.entityData.set(DATA_HEAT_RAY_PROGRESS, 0.0F);
-        this.playSound(AlienMod.TRIPOD_SERVO.get(), 5.0F, 0.40F);
+        this.playSound(AlienMod.TRIPOD_CHARGE.get(), 5.2F, 0.48F);
     }
 
     private void finishHeatRay() {
