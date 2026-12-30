@@ -49,12 +49,8 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_SWING_ACTIVE =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Double> DATA_SWING_ORIGIN_X =
-            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.DOUBLE);
-    private static final EntityDataAccessor<Double> DATA_SWING_ORIGIN_Y =
-            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.DOUBLE);
-    private static final EntityDataAccessor<Double> DATA_SWING_ORIGIN_Z =
-            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.DOUBLE);
+    private static final EntityDataAccessor<BlockPos> DATA_SWING_ORIGIN =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BLOCK_POS);
     private static final EntityDataAccessor<Float> DATA_SWING_START_X =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_SWING_START_Y =
@@ -87,9 +83,7 @@ public final class TripodEntity extends IronGolem {
         this.entityData.define(DATA_GAIT_RATE, DEFAULT_GAIT_RATE);
         this.entityData.define(DATA_SWING_LEG, -1);
         this.entityData.define(DATA_SWING_ACTIVE, false);
-        this.entityData.define(DATA_SWING_ORIGIN_X, 0.0D);
-        this.entityData.define(DATA_SWING_ORIGIN_Y, 0.0D);
-        this.entityData.define(DATA_SWING_ORIGIN_Z, 0.0D);
+        this.entityData.define(DATA_SWING_ORIGIN, new BlockPos(0, 0, 0));
         this.entityData.define(DATA_SWING_START_X, 0.0F);
         this.entityData.define(DATA_SWING_START_Y, 0.0F);
         this.entityData.define(DATA_SWING_START_Z, 0.0F);
@@ -112,32 +106,32 @@ public final class TripodEntity extends IronGolem {
 
     public Vec3 getWalkerSwingStart(int leg) {
         if (!this.entityData.get(DATA_SWING_ACTIVE) || this.entityData.get(DATA_SWING_LEG) != leg) return null;
+        BlockPos origin = this.entityData.get(DATA_SWING_ORIGIN);
         return new Vec3(
-                this.entityData.get(DATA_SWING_ORIGIN_X) + this.entityData.get(DATA_SWING_START_X),
-                this.entityData.get(DATA_SWING_ORIGIN_Y) + this.entityData.get(DATA_SWING_START_Y),
-                this.entityData.get(DATA_SWING_ORIGIN_Z) + this.entityData.get(DATA_SWING_START_Z));
+                origin.getX() + this.entityData.get(DATA_SWING_START_X),
+                origin.getY() + this.entityData.get(DATA_SWING_START_Y),
+                origin.getZ() + this.entityData.get(DATA_SWING_START_Z));
     }
 
     public Vec3 getWalkerSwingTarget(int leg) {
         if (!this.entityData.get(DATA_SWING_ACTIVE) || this.entityData.get(DATA_SWING_LEG) != leg) return null;
+        BlockPos origin = this.entityData.get(DATA_SWING_ORIGIN);
         return new Vec3(
-                this.entityData.get(DATA_SWING_ORIGIN_X) + this.entityData.get(DATA_SWING_TARGET_X),
-                this.entityData.get(DATA_SWING_ORIGIN_Y) + this.entityData.get(DATA_SWING_TARGET_Y),
-                this.entityData.get(DATA_SWING_ORIGIN_Z) + this.entityData.get(DATA_SWING_TARGET_Z));
+                origin.getX() + this.entityData.get(DATA_SWING_TARGET_X),
+                origin.getY() + this.entityData.get(DATA_SWING_TARGET_Y),
+                origin.getZ() + this.entityData.get(DATA_SWING_TARGET_Z));
     }
 
     void setWalkerSwing(int leg, Vec3 start, Vec3 target) {
         // Absolute doubles preserve large world coordinates; float offsets stay small and precise.
-        double ox = this.getX(), oy = this.getY(), oz = this.getZ();
-        this.entityData.set(DATA_SWING_ORIGIN_X, ox);
-        this.entityData.set(DATA_SWING_ORIGIN_Y, oy);
-        this.entityData.set(DATA_SWING_ORIGIN_Z, oz);
-        this.entityData.set(DATA_SWING_START_X, (float) (start.x - ox));
-        this.entityData.set(DATA_SWING_START_Y, (float) (start.y - oy));
-        this.entityData.set(DATA_SWING_START_Z, (float) (start.z - oz));
-        this.entityData.set(DATA_SWING_TARGET_X, (float) (target.x - ox));
-        this.entityData.set(DATA_SWING_TARGET_Y, (float) (target.y - oy));
-        this.entityData.set(DATA_SWING_TARGET_Z, (float) (target.z - oz));
+        BlockPos origin = BlockPos.containing(this.position());
+        this.entityData.set(DATA_SWING_ORIGIN, origin);
+        this.entityData.set(DATA_SWING_START_X, (float) (start.x - origin.getX()));
+        this.entityData.set(DATA_SWING_START_Y, (float) (start.y - origin.getY()));
+        this.entityData.set(DATA_SWING_START_Z, (float) (start.z - origin.getZ()));
+        this.entityData.set(DATA_SWING_TARGET_X, (float) (target.x - origin.getX()));
+        this.entityData.set(DATA_SWING_TARGET_Y, (float) (target.y - origin.getY()));
+        this.entityData.set(DATA_SWING_TARGET_Z, (float) (target.z - origin.getZ()));
         this.entityData.set(DATA_SWING_LEG, leg);
         this.entityData.set(DATA_SWING_ACTIVE, true);
     }
