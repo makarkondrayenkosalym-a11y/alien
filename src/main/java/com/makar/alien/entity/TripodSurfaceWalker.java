@@ -41,27 +41,42 @@ public final class TripodSurfaceWalker {
             0.0F, Mth.TWO_PI * (1.0F / 3.0F), Mth.TWO_PI * (2.0F / 3.0F)
     };
 
-    // The 22% swing windows are separated by 120-degree phase offsets.
+    // The three legs retain their 120-degree travelling wave and long, loaded stance.
     public static final float STANCE_FRACTION = 0.78F;
-    // A 40-block sweep lets the leading sole reach roughly 20 blocks ahead.
-    public static final float STRIDE_LENGTH = 46.0F;
-    public static final float STEP_LIFT = 5.70F;
+    // A 50-block sweep lets the leading sole reach roughly 25 blocks ahead.
+    public static final float STRIDE_LENGTH = 50.0F;
+    public static final float STEP_LIFT = 6.80F;
 
     /**
-     * The toe pauses briefly at lift-off while the knee folds, then extends forward.
-     * It completes its reach before the last part of the swing, leaving a short loaded
-     * anticipation interval before the next support phase.
+     * A cinematic three-stage recovery: the sole pauses while the knee first folds,
+     * then the leg reaches fully forward and holds its extension before touchdown.
+     * The same curve drives server anchors and client IK, preventing foot drift.
      */
     public static float swingReach(float progress) {
-        float t = Mth.clamp((progress - 0.08F) / 0.82F, 0.0F, 1.0F);
+        float t = Mth.clamp((progress - 0.12F) / 0.64F, 0.0F, 1.0F);
         return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
     }
 
-    /** High early recovery followed by a deliberate drop onto the ground. */
+    /**
+     * Loaded toe lift, high suspended reach, then a faster final drop.
+     * Holding the toe high before the last 24% of recovery makes the enormous
+     * mechanical stride readable instead of looking like a continuous pendulum.
+     */
     public static float swingLiftFactor(float progress) {
-        float t = Mth.clamp(progress / 0.93F, 0.0F, 1.0F);
-        float eased = t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
-        return Mth.sin(eased * Mth.PI);
+        float p = Mth.clamp(progress, 0.0F, 1.0F);
+        if (p < 0.16F) {
+            float t = p / 0.16F;
+            float eased = t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
+            return 0.42F * eased;
+        }
+        if (p < 0.76F) {
+            float t = (p - 0.16F) / 0.60F;
+            float eased = t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
+            return Mth.lerp(eased, 0.42F, 1.0F);
+        }
+        float drop = Mth.clamp((p - 0.76F) / 0.24F, 0.0F, 1.0F);
+        float easedDrop = drop * drop * drop * (drop * (drop * 6.0F - 15.0F) + 10.0F);
+        return 1.0F - easedDrop;
     }
 
     public static boolean isLegActive(int index) {
