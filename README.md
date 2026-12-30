@@ -1,11 +1,13 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.0.1
+**Version:** 3.0.2
 
-## 3.0.1 — Server-authoritative leg animation and continuous gait
-- The client now renders a lifted leg only when the server's synchronized active-leg marker says that exact leg is swinging. A locally interpolated gait phase can no longer leave the wrong foot visibly raised after the server has landed it or stopped.
-- The support-line and individual-leg pose use that same authoritative marker, so idle is rendered as three grounded legs instead of three locally predicted phase states.
-- Adjusted the travelling wave to a 72% planted / 28% recovery split. With the three leg phases 120 degrees apart, the recovery windows cannot overlap; the all-three-feet-down transfer gap is shortened from 34% to 16% of the cycle, making the march more continuous without sacrificing the two-foot minimum support.
+## 3.0.2 — Real-contact balance and damped load transfer
+- The chassis balance point now uses the sampled collision position of each planted foot, including the small horizontal offset between the nominal sole and the actual stair, slab or terrain contact.
+- The support centroid transfers gradually as the next foot takes over. The body no longer snaps its lean from one pair of legs to the next; the fore/aft shift follows the real support pair as well.
+- The fitted terrain plane uses those same adjusted contact coordinates, so chassis pitch and roll react to the actual surfaces carrying the machine instead of the authored neutral foot positions.
+- All changes are render-side only: server-owned swing state, world-space anchors, route navigation, collision and stomp targets remain unchanged.
+- Forge 1.20.1 / 47.2.0 / Java 17. The source and CI build are checked; a live in-game animation test is still required.
 
 ## 3.0.0 — 81-block colossal scale, heavier stride and stability
 - Enlarged the original Blockbench rig from 18× to 20.25×: approximately 81 blocks tall, with matching 27×81-block entity bounds, a taller sensor origin and a larger render shadow/culling envelope.
@@ -110,16 +112,13 @@
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (10.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
 - The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
-## Dedicated three-leg Blockbench rig (1.7.0)
-- The new model has only three leg groups: bone10, bone6 and bone11. All three are rendered and used by locomotion; there are no decorative/hidden spare legs.
-- Only one of the three legs swings at a time. The other two carry the chassis while the lifted leg reaches forward and plants on a sampled collision surface.
-- Each foot stays planted for 78% of the gait cycle; the three active phases are spaced 120 degrees apart, so the swing windows never overlap.
-- The 1.7.0 baseline used a 19-block planted sweep; the film-scale 2.2.0 rig now uses 32 blocks, with each foot reaching up to 9.5 blocks ahead before it plants; the foot lifts through a 3.25-block recovery arc.
-- Horizontal body movement is resolved mostly along the walker's facing direction, with only a small lateral correction for uneven terrain. This removes sideways support-centroid drift instead of allowing the chassis to skate across the ground.
-- The chassis leans toward the measured two-foot support centroid, compresses on each landing and rebounds only slightly. Broad aquatic sway was removed so the machine reads as a heavy engine walking from one planted leg to the next.
-- Server support calculations use the two remaining planted world-space feet when solving the next body position and the next landing target.
-- The film-scale 2.2.0 pursuit cadence is deliberately slower than the 1.7.0 baseline: distant pursuit speeds up the one-by-one wave, close approach slows it, and sharp turns reduce cadence.
-- Client animation, collision-surface sampling and server gait share the same three active legs, 120-degree phase offsets and 78% stance interval.
+## Three-leg surface gait (current 3.0.x rig)
+- The exact Blockbench rig has three active mechanical legs: bone10, bone6 and bone11. There are no hidden spare support legs.
+- One leg at most is in recovery at a time; the other two remain planted on sampled collision surfaces. The 72% stance / 28% swing split and 120-degree phase spacing guarantee non-overlapping swing windows.
+- The travelling wave uses a 56.25-block planted sweep, 7.65-block toe lift, 3.10-block outward recovery arc and 300-tick base cycle.
+- Server world-space anchors determine the real landing points and footfall effects. Surface queries inspect loaded collision shapes only; unsupported landings are rejected and chunks are never force-loaded.
+- Client FABRIK solves the four-part mechanical strut to the same synchronized foot anchor. The sole aligns to sampled slopes, while the chassis balances over the two actual support contacts.
+- The support centroid includes terrain-contact offsets and is eased over time. Chassis lean, pitch and fore/aft weight transfer now respond to the real contact points rather than only the neutral model pivots.
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
 - It detects and pursues the nearest non-spectating player within 216 blocks, moving toward the player's actual position and stopping roughly 16.31 horizontal blocks away; player facing direction no longer sends the walker behind the player.
@@ -138,4 +137,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.1\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.2\`.
