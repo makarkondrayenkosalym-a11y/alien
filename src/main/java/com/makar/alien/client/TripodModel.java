@@ -1163,13 +1163,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
         }
         bendDirection.normalize();
-        if (Math.abs(LEG_SIDE_SIGN[index]) > 0.01F) {
-            Vector3f outward = new Vector3f(LEG_SIDE_SIGN[index], 0.0F, 0.0F)
-                    .fma(-LEG_SIDE_SIGN[index] * targetDirection.x, targetDirection);
-            if (outward.lengthSquared() > 0.0001F) {
-                bendDirection.lerp(outward.normalize(), 0.18F).normalize();
-            }
-        }
+        // Keep the pole tied to the authored first strut. The arc below starts on the
+        // opposite side of that rest slant, so the outer knees open away from the torso
+        // rather than buckling inward and forcing the hock to make a sharp reverse kink.
 
         Vector3f[] points = new Vector3f[]{
                 new Vector3f(),
@@ -1178,99 +1174,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 new Vector3f(fixedTarget)
         };
 
-        // Seed the first knee with the stable two-link solution, then give the hock
-        // a slight outward offset so the second joint does not collapse into one hinge.
-        float combinedReach = secondLength + thirdLength;
-        float along = (firstLength * firstLength + clampedDistance * clampedDistance
-                - combinedReach * combinedReach) / (2.0F * clampedDistance);
-        along = Mth.clamp(along, -firstLength, firstLength);
-        float bendHeight = (float) Math.sqrt(Math.max(0.0F,
-                firstLength * firstLength - along * along));
-        points[1].set(targetDirection).mul(along).fma(bendHeight, bendDirection);
-
-        Vector3f towardTarget = new Vector3f(fixedTarget).sub(points[1]);
-        if (towardTarget.length() < 0.001F) {
-            towardTarget.set(targetDirection);
-        } else {
-            towardTarget.normalize();
-        }
-        Vector3f hockBend = new Vector3f(bendDirection)
-                .fma(-bendDirection.dot(towardTarget), towardTarget);
-        if (hockBend.length() < 0.001F) {
-            hockBend.set(bendDirection);
-        } else {
-            hockBend.normalize();
-        }
-        // The hock folds dynamically during the airborne part of a stride. It is
-        // strongest around mid-swing, then releases before touchdown so the long
-        // lower strut can reach the landing point instead of snapping straight down.
-        float swingFold = swinging
-                ? TripodSurfaceWalker.swingLiftFactor(swingProgress) : 0.0F;
-        // A much more visible gather at the hock: the long lower strut tucks up early,
-        // stays folded through the reach, then extends for a deliberate ground plant.
-        float hockFold = 0.12F + swingFold * 1.15F;
-        Vector3f middleDirection = new Vector3f(towardTarget)
-                .fma(hockFold, hockBend).normalize();
-        points[2].set(points[1]).fma(secondLength, middleDirection);
-
-        for (int iteration = 0; iteration < 24; iteration++) {
-            // Backward pass: keep the ankle target fixed and restore every link length.
-            Vector3f direction = new Vector3f(points[2]).sub(points[3]);
-            if (direction.length() < 0.0001F) direction.set(targetDirection);
-            points[2].set(points[3]).fma(thirdLength, direction.normalize());
-
-            direction.set(points[1]).sub(points[2]);
-            if (direction.length() < 0.0001F) direction.set(bendDirection);
-            points[1].set(points[2]).fma(secondLength, direction.normalize());
-
-            // Forward pass: lock the hip and propagate the solved joint positions outward.
-            direction.set(points[1]);
-            if (direction.length() < 0.0001F) direction.set(targetDirection);
-            points[1].set(direction.normalize().mul(firstLength));
-
-            direction.set(points[2]).sub(points[1]);
-            if (direction.length() < 0.0001F) direction.set(towardTarget);
-            points[2].set(points[1]).fma(secondLength, direction.normalize());
-
-            direction.set(fixedTarget).sub(points[2]);
-            if (direction.length() < 0.0001F) direction.set(towardTarget);
-            points[3].set(points[2]).fma(thirdLength, direction.normalize());
-            if (points[3].distanceSquared(fixedTarget) < 0.0025F) {
-                break;
-            }
-
-            // The seed and every fallback vector remain in the target/pole plane, so
-            // FABRIK keeps the authored bend side without a post-pass projection.
-            // This preserves the exact segment lengths instead of distorting the final chain.
-        }
-
-        // FABRIK is length-preserving, but a nearly straight chain can still converge
-        // to the mirrored planar solution after crossing its singularity. Reflect the
-        // complete solved chain across the reach axis when the knee ended on the opposite
-        // side of the authored pole. Reflection is an isometry: every segment length and
-        // the ankle target remain unchanged, unlike a post-solve positional projection.
-        if (points[1].dot(bendDirection) < -0.001F) {
-            Vector3f reachAxisOrigin = new Vector3f();
-            rotateJointHalfTurnAroundAxis(points[1], reachAxisOrigin, targetDirection);
-            rotateJointHalfTurnAroundAxis(points[2], reachAxisOrigin, targetDirection);
-        }
-
-        // The hock is a second independent hinge. A stable knee does not guarantee
-        // that FABRIK kept the hock on the same side of the knee-to-ankle axis.
-        // Correct that mirrored hock separately with a half-turn around that axis.
-        // Because the ankle and knee lie on the axis, both link lengths stay exact.
-        Vector3f hockAxis = new Vector3f(fixedTarget).sub(points[1]);
-        if (hockAxis.lengthSquared() > 0.0001F) {
-            hockAxis.normalize();
-            Vector3f preferredHockPole = new Vector3f(bendDirection)
-                    .fma(-bendDirection.dot(hockAxis), hockAxis);
-            Vector3f solvedHockOffset = new Vector3f(points[2]).sub(points[1]);
-            solvedHockOffset.fma(-solvedHockOffset.dot(hockAxis), hockAxis);
-            if (preferredHockPole.lengthSquared() > 0.0001F
-                    && solvedHockOffset.lengthSquared() > 0.0001F
-                    && solvedHockOffset.dot(preferredHockPole) < -0.001F) {
-                rotateJointHalfTurnAroundAxis(points[2], points[1], hockAxis);
-            }
+        // Solve the three rigid struts as one smooth, controlled arc. The second hinge
+        // folds a little deeper during recovery, like a heavy mechanical hock gathering
+        // beneath the chassis before the foot reaches forward to plant.
+        float hockBias = swinging ? 0.10F + swingFold * 0.38F : 0.10F;
+        if (!solveSmoothThreeLink(points, fixedTarget, targetDirection, bendDirection,
+                firstLength, secondLength, thirdLength, hockBias)) {
+            solveReachableThreeLinkFallback(points, fixedTarget, targetDirection, bendDirection,
+                    firstLength, secondLength, thirdLength);
         }
 
         Vector3f desiredFirstLink = new Vector3f(points[1]).sub(points[0]);
@@ -1334,16 +1245,117 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
 
     /**
-     * Rotate a joint by 180 degrees around an axis through a fixed chain joint.
-     * This flips the bend side while preserving distances to every point on the axis.
+     * Solve a three-link chain as a smooth planar arc with a controlled extra fold at
+     * the hock. Segment lengths stay exact and the resultant is aligned to the requested
+     * ankle target, avoiding the abrupt mirrored S-bends that an unconstrained FABRIK
+     * chain can settle into near a straight-leg singularity.
      */
-    private static void rotateJointHalfTurnAroundAxis(Vector3f point, Vector3f axisOrigin,
-                                                       Vector3f axisDirection) {
-        Vector3f offset = new Vector3f(point).sub(axisOrigin);
-        float alongAxis = offset.dot(axisDirection);
-        Vector3f axial = new Vector3f(axisDirection).mul(alongAxis);
-        Vector3f radial = offset.sub(axial);
-        point.set(axisOrigin).add(axial).sub(radial);
+    private static boolean solveSmoothThreeLink(Vector3f[] points, Vector3f fixedTarget,
+                                                Vector3f targetDirection, Vector3f bendDirection,
+                                                float firstLength, float secondLength, float thirdLength,
+                                                float hockBias) {
+        float desiredReach = fixedTarget.length();
+        float previousTheta = 0.0F;
+        float previousReach = firstLength + secondLength + thirdLength;
+        float lowerTheta = 0.0F;
+        float upperTheta = 0.0F;
+        boolean bracketFound = false;
+        final int samples = 48;
+        final float maximumTheta = 1.70F;
+
+        // Find the first decreasing-arc crossing. This avoids assuming the entire
+        // trigonometric reach curve is monotonic for every hock-bias value.
+        for (int sample = 1; sample <= samples; sample++) {
+            float theta = maximumTheta * sample / samples;
+            float reach = smoothArcReach(theta, firstLength, secondLength, thirdLength, hockBias);
+            if (previousReach >= desiredReach && reach <= desiredReach) {
+                lowerTheta = previousTheta;
+                upperTheta = theta;
+                bracketFound = true;
+                break;
+            }
+            previousTheta = theta;
+            previousReach = reach;
+        }
+        if (!bracketFound) {
+            return false;
+        }
+
+        for (int iteration = 0; iteration < 32; iteration++) {
+            float middle = (lowerTheta + upperTheta) * 0.5F;
+            float reach = smoothArcReach(middle, firstLength, secondLength, thirdLength, hockBias);
+            if (reach > desiredReach) {
+                lowerTheta = middle;
+            } else {
+                upperTheta = middle;
+            }
+        }
+
+        float theta = (lowerTheta + upperTheta) * 0.5F;
+        float firstAngle = -theta;
+        float thirdAngle = theta * (1.0F + hockBias);
+        float resultantAlong = firstLength * Mth.cos(firstAngle)
+                + secondLength + thirdLength * Mth.cos(thirdAngle);
+        float resultantSide = firstLength * Mth.sin(firstAngle)
+                + thirdLength * Mth.sin(thirdAngle);
+        float alignmentAngle = (float) Math.atan2(resultantSide, resultantAlong);
+
+        Vector3f firstDirection = new Vector3f(targetDirection)
+                .mul(Mth.cos(firstAngle - alignmentAngle))
+                .fma(Mth.sin(firstAngle - alignmentAngle), bendDirection).normalize();
+        Vector3f middleDirection = new Vector3f(targetDirection)
+                .mul(Mth.cos(-alignmentAngle))
+                .fma(Mth.sin(-alignmentAngle), bendDirection).normalize();
+        Vector3f thirdDirection = new Vector3f(targetDirection)
+                .mul(Mth.cos(thirdAngle - alignmentAngle))
+                .fma(Mth.sin(thirdAngle - alignmentAngle), bendDirection).normalize();
+
+        points[1].set(firstDirection).mul(firstLength);
+        points[2].set(points[1]).fma(secondLength, middleDirection);
+        points[3].set(points[2]).fma(thirdLength, thirdDirection);
+
+        // A bad or degenerate pole must never leave the sole visibly detached.
+        float residual = points[3].distance(fixedTarget);
+        return Float.isFinite(residual) && residual <= 0.05F;
+    }
+
+    private static float smoothArcReach(float theta, float firstLength, float secondLength,
+                                        float thirdLength, float hockBias) {
+        float firstAngle = -theta;
+        float thirdAngle = theta * (1.0F + hockBias);
+        float along = firstLength * Mth.cos(firstAngle)
+                + secondLength + thirdLength * Mth.cos(thirdAngle);
+        float side = firstLength * Mth.sin(firstAngle)
+                + thirdLength * Mth.sin(thirdAngle);
+        return (float) Math.sqrt(along * along + side * side);
+    }
+
+    /**
+     * Conservative fallback for unusually compressed targets outside the smooth-arc
+     * envelope. It keeps the knee and the two lower struts length-correct and still
+     * lands the toe instead of allowing an unreachable floating pose.
+     */
+    private static void solveReachableThreeLinkFallback(Vector3f[] points, Vector3f fixedTarget,
+                                                        Vector3f targetDirection, Vector3f bendDirection,
+                                                        float firstLength, float secondLength,
+                                                        float thirdLength) {
+        float distance = fixedTarget.length();
+        float lowerReach = secondLength + thirdLength;
+        float along = (firstLength * firstLength + distance * distance
+                - lowerReach * lowerReach) / (2.0F * Math.max(distance, 0.001F));
+        along = Mth.clamp(along, -firstLength, firstLength);
+        float bendHeight = (float) Math.sqrt(Math.max(0.0F,
+                firstLength * firstLength - along * along));
+        Vector3f reversePole = new Vector3f(bendDirection).negate();
+        points[1].set(targetDirection).mul(along).fma(bendHeight, reversePole);
+
+        Vector3f lowerDirection = new Vector3f(fixedTarget).sub(points[1]);
+        if (lowerDirection.lengthSquared() < 0.0001F) {
+            lowerDirection.set(targetDirection);
+        }
+        lowerDirection.normalize();
+        points[2].set(points[1]).fma(secondLength, lowerDirection);
+        points[3].set(points[2]).fma(thirdLength, lowerDirection);
     }
 
     private static void applyPartRotation(ModelPart part, Quaternionf rotation) {
