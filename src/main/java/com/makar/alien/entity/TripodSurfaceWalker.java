@@ -90,6 +90,7 @@ public final class TripodSurfaceWalker {
             return;
         }
         stopping = false;
+        allowGaitAdvance = true;
         if (destination == null || destination.distanceToSqr(target) > 9.0D) {
             destination = target;
             route = Collections.emptyList();
@@ -233,9 +234,10 @@ public final class TripodSurfaceWalker {
             stuckTicks = 0;
             allowGaitAdvance = true;
         } else {
-            // Do not advance the leg cycle while the chassis is blocked. Otherwise a
-            // support foot is animated through the ground while the body stays in place.
-            allowGaitAdvance = false;
+            // If a valid swing has already lifted, let that foot finish its safe arc and
+            // plant. Freeze only before the next take-off; this avoids both in-place cycling
+            // and a permanent mid-air foot when the chassis meets a temporary obstruction.
+            allowGaitAdvance = hasSwingingLeg() && !hasUnresolvedSwingTarget();
             stuckTicks++;
             if (stuckTicks >= 5) {
                 routeCooldown = 0;
@@ -298,6 +300,7 @@ public final class TripodSurfaceWalker {
      */
     private void finishIdleStance() {
         stopping = false;
+        allowGaitAdvance = true;
         entity.clearWalkerSwing();
         entity.setNoGravity(false);
         entity.setDeltaMovement(Vec3.ZERO);
@@ -389,7 +392,9 @@ public final class TripodSurfaceWalker {
         }
 
         double preferredY = next.y;
-        gait.advance();
+        if (allowGaitAdvance) {
+            gait.advance();
+        }
         updateFootCycle(preferredY);
         if (hasUnresolvedSwingTarget()) {
             allowGaitAdvance = false;
