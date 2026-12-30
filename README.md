@@ -1,11 +1,15 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.1.2
+**Version:** 3.1.3
 
-## 3.1.2 — Ground-reachable leg rig
-- Recalibrated the model root against the three actual rotated Blockbench beam endpoints. The prior root offset placed the hips about 14.7 blocks beyond the full leg-chain reach, so stance IK had to clamp feet above their ground anchors.
-- Lowered the entire rig by about 14.7 blocks relative to the entity origin. The three beam endpoints now sit within roughly half a block of the ground plane before IK correction, giving the joints enough reach to plant all feet.
-- Updated render gait scaling to honor the 1.32× pursuit ceiling from 3.1.1.
+## 3.1.3 — Full toe-chain ground IK
+- Replaced the incorrect 11-block lower-link approximation with the measured ankle-to-sole vectors from all three original Blockbench feet (about 28.7–29.4 blocks each). The actual authored toe geometry is now part of the IK reach calculation rather than being ignored.
+- Restored the original root offset and full approximately 81-block rig height; the whole model is no longer shifted downward to compensate for an incorrect foot-length assumption.
+- Set the planted sweep to 24 blocks and the outward recovery arc to 2.8 blocks so the two supporting legs stay inside the measured upper-link reach. Retains the 5-block swing lift and 1.32× far-pursuit cadence.
+- Keeps server-authored foot contacts, slope sampling, multi-joint FABRIK and collision-checked landings.
+
+## 3.1.2 — Interim root-offset experiment (superseded)
+- Tested a whole-rig vertical shift while investigating the unreachable rear foot. That adjustment was reverted in 3.1.3 after the actual discrepancy was found in the omitted length of the authored toe assembly.
 
 ## 3.1.1 — Long-distance film gait
 - Increased the planted sweep from 24 to 30 blocks, the toe lift from 4.2 to 5 blocks and the outward recovery arc from 2.8 to 3.3 blocks. The leg now reaches farther before the chassis is pulled after it.
@@ -39,7 +43,7 @@
 ## Three-leg surface gait (current 3.1.x rig)
 - The exact Blockbench rig has three active mechanical legs: bone10, bone6 and bone11. There are no hidden spare support legs.
 - One leg at most is in recovery at a time; the other two remain planted on sampled collision surfaces. The 70% stance / 30% swing split and 120-degree phase spacing guarantee non-overlapping swing windows.
-- The travelling wave uses a 30-block planted sweep, 5-block toe lift, 3.3-block outward recovery arc and 160-tick base cycle.
+- The travelling wave uses a 24-block planted sweep, 5-block toe lift, 2.8-block outward recovery arc and 160-tick base cycle.
 - Server world-space anchors determine the real landing points and footfall effects. Surface queries inspect loaded collision shapes only; unsupported landings are rejected and chunks are never force-loaded.
 - Client FABRIK solves the four-part mechanical strut to the same synchronized foot anchor. The sole aligns to sampled slopes, while the chassis balances over the two actual support contacts.
 - The support centroid includes terrain-contact offsets and is eased over time. Chassis lean, pitch and fore/aft weight transfer now respond to the real contact points rather than only the neutral model pivots.
@@ -61,4 +65,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.1\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.3\`.
