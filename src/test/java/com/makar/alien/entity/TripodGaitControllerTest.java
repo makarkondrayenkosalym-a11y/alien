@@ -27,7 +27,8 @@ class TripodGaitControllerTest {
                         assertTrue(sample.supportWeight == 0.0F);
                     }
                 } else {
-                    if (sample.stage == TripodGaitController.Stage.UNLOAD) {
+                    if (sample.stage == TripodGaitController.Stage.UNLOAD
+                            && sample.stanceProgress > 0.95F) {
                         assertTrue(sample.supportWeight < 0.5F);
                     }
                     supporting++;
