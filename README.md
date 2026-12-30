@@ -6,7 +6,7 @@
 - Enlarged the original Blockbench rig from 18× to 20.25×: approximately 81 blocks tall, with matching 27×81-block entity bounds, a taller sensor origin and a larger render shadow/culling envelope.
 - Centralized model, foot, entity, sensor, pursuit and combat dimensions in one shared scale definition so client geometry and server traversal cannot silently drift apart.
 - Expanded the planted sweep from 50 to 56.25 blocks, increased the recovery lift from 6.80 to 7.65 blocks and widened the outward recovery arc to 3.10 blocks. The travelling wave now takes 300 ticks, making the larger stride feel slower and more deliberate.
-- Increased the surface route's supported step envelope and kept the central chassis clearance proportional to the larger model. Surface queries still require loaded collision shapes; no chunk is force-loaded and unsupported foot plants remain invalid.
+- Increased the surface route's supported step envelope, server landing-surface search radius/height window and client contact sampler together, while keeping the central chassis clearance proportional to the larger model. Surface queries still require loaded collision shapes; no chunk is force-loaded and unsupported foot plants remain invalid.
 - Increased footfall impact reach to 17.44 blocks and strengthened the mass-transfer shockwave; the foot still damages only living targets around a confirmed landing point.
 - Extended heat-ray range to 126 blocks and enlarged its effective beam radius in proportion to the new sensor scale.
 - Replaced the renderer's ID-keyed terrain cache with weak entity keys, preventing stale pose reuse when entity IDs are recycled and allowing despawned tripod caches to be collected.
