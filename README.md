@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 2.8.0
+**Version:** 2.9.0
+
+## 2.9.0 — Three-dimensional stride and tower inertia
+- Added a wide outward sweep to the moving feet: both outer legs arc sideways during recovery and return to their exact sampled landing points. The small forward leg offset keeps the tripod's three-point silhouette asymmetric.
+- The same side-arc function drives server world-space foot anchors and client FABRIK targets; the visual arc does not change the confirmed support surface or footfall damage point.
+- Added render-side turn inertia: the 72-block upper tower counter-rolls and counter-rotates slightly behind the chassis during hard turns, while the sensor lags independently. This is visual-only and does not alter server navigation or collision.
+- Corrected scale comments to match the 18×, approximately 72-block rig.
 
 ## 2.8.0 — Heavier cinematic gait
 - Expanded the planted-foot sweep from 46 to 50 blocks and the recovery lift from 5.70 to 6.80 blocks, while retaining the slow 280-tick three-leg travelling wave.
