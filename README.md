@@ -97,9 +97,9 @@
 - Chassis yaw is limited to 1.45 degrees per tick so a colossal walker turns deliberately rather than snapping like a small mob.
 
 ## Pursuit and collision bounds
-- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination and closes to a 14.5-block body stand-off; the 40-block planted sweep lets the leading sole reach farther ahead, while player-directed strikes remain clamped to the rigid rig's practical 21.25-block envelope.
+- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination and closes to a 16.31-block body stand-off; the 56.25-block planted sweep lets the leading sole reach farther ahead, while player-directed strikes remain clamped to the rigid rig's practical 23.91-block envelope.
 - If the 3D surface graph temporarily cannot connect the current position to the destination, the walker attempts a slow ground-following step. Every fallback step requires a sampled collision surface, a small height change and a clear central chassis; it will not cross gaps, solid walls or unloaded chunks.
-- Entity dimensions are 24 × 72 blocks, the render culling region is expanded around the extended legs, and the renderer shadow radius is enlarged for the cinematic scale.
+- Entity dimensions are 27 × 81 blocks, the render culling region is expanded around the extended legs, and the renderer shadow radius is enlarged for the cinematic scale.
 
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (10.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
