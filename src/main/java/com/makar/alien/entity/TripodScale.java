@@ -30,18 +30,18 @@ public final class TripodScale {
 
     public static final double BODY_CLEAR_HALF_WIDTH = 1.22D * RELATIVE_TO_18X;
     public static final double BODY_CLEAR_HEIGHT = 4.35D * RELATIVE_TO_18X;
-    public static final double SERVER_LANDING_MAX_UP = 9.5D * RELATIVE_TO_18X;
-    public static final double SERVER_LANDING_MAX_DOWN = 8.0D * RELATIVE_TO_18X;
+    public static final double SERVER_LANDING_MAX_UP = 2.0D * RELATIVE_TO_18X;
+    public static final double SERVER_LANDING_MAX_DOWN = 3.0D * RELATIVE_TO_18X;
     public static final double SERVER_LANDING_SEARCH_RADIUS_SQR = 1.05D * RELATIVE_TO_18X * RELATIVE_TO_18X;
 
-    public static final int CLIENT_SURFACE_SCAN_MIN_Y = -4;
-    public static final int CLIENT_SURFACE_SCAN_MAX_Y = 16;
-    public static final double CLIENT_MIN_SURFACE_DELTA = -4.0D * RELATIVE_TO_18X;
-    public static final double CLIENT_MAX_SURFACE_DELTA = 13.0D * RELATIVE_TO_18X;
+    public static final int CLIENT_SURFACE_SCAN_MIN_Y = -5;
+    public static final int CLIENT_SURFACE_SCAN_MAX_Y = 4;
+    public static final double CLIENT_MIN_SURFACE_DELTA = -2.0D * RELATIVE_TO_18X;
+    public static final double CLIENT_MAX_SURFACE_DELTA = 2.0D * RELATIVE_TO_18X;
     public static final double CLIENT_CONTACT_RADIUS = 0.72D * RELATIVE_TO_18X;
     public static final double CLIENT_LOCAL_OFFSET_LIMIT = 0.65D * RELATIVE_TO_18X;
-    public static final double CLIENT_HEIGHT_DELTA_MIN = -3.0D * RELATIVE_TO_18X;
-    public static final double CLIENT_HEIGHT_DELTA_MAX = 10.5D * RELATIVE_TO_18X;
+    public static final double CLIENT_HEIGHT_DELTA_MIN = -2.0D * RELATIVE_TO_18X;
+    public static final double CLIENT_HEIGHT_DELTA_MAX = 2.0D * RELATIVE_TO_18X;
     public static final double SLOPE_PROBE_OFFSET = 0.35D * RELATIVE_TO_18X;
     public static final double SLOPE_PROBE_DIAMETER = 0.70D * RELATIVE_TO_18X;
 
