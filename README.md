@@ -8,6 +8,7 @@
 - Each impact pulse can scorch a bounded patch of ordinary terrain and construction blocks (logs, leaves, planks, wool, stone, brick, glass, sand and ice). Block entities, unbreakable blocks and unloaded chunks are excluded; the impact is capped at 36 destroyed blocks per pulse.
 - Close combat remains dangerous: confirmed foot plants now deliver a wider 15.5-block shockwave with heavier damage and knockback. Distant targets face the heat ray; nearby targets face the advancing feet.
 - Heat-ray state and charge progress are synchronized for future client-side sensor/weapon animation. The ray, damage and terrain changes are authoritative on the server.
+- The sensor braces and recoils during charge/fire, while two new original synthesized sounds provide a rising power-up and sustained thermal-beam roar; both OGG files are generated during the Gradle build.
 
 ## 2.6.0 — Heavier cinematic motion and sensor tracking
 - Kept the 72-block three-leg silhouette and expanded the landing response: the central tower now visibly compresses and recoils harder on confirmed foot plants instead of bobbing continuously.
