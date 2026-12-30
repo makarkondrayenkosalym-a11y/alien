@@ -45,7 +45,7 @@ public final class TripodSurfaceWalker {
     // window between legs. Since 30% is below the 33.3% phase spacing, swings
     // can never overlap and the machine always keeps at least two feet planted.
     public static final float STANCE_FRACTION = 0.70F;
-    // Keep the airborne arc modest; tall obstacles are routed around rather than stepped onto.
+    // Long recovery arcs clear uneven terrain while route sampling still rejects unsupported landings.
     public static final float STRIDE_LENGTH = 24.0F;
     public static final float STEP_LIFT = 4.2F;
     private static final float SWING_SIDE_REACH = 2.8F;
@@ -77,13 +77,23 @@ public final class TripodSurfaceWalker {
     }
 
     /**
-     * Smooth cycloidal toe lift. Squared sine has zero vertical velocity at both
-     * take-off and touchdown, so the sole does not jerk upward or snap into the ground.
+     * Asymmetric heavy-leg recovery: the toe gathers upward early, then spends longer
+     * lowering toward the landing. Quintic easing keeps velocity and acceleration at
+     * zero at lift-off, the top of the arc, and ground contact.
      */
     public static float swingLiftFactor(float progress) {
         float p = Mth.clamp(progress, 0.0F, 1.0F);
-        float arc = Mth.sin(p * Mth.PI);
-        return arc * arc;
+        if (p <= 0.42F) {
+            float t = p / 0.42F;
+            return quinticEase(t);
+        }
+        float t = (1.0F - p) / 0.58F;
+        return quinticEase(t);
+    }
+
+    private static float quinticEase(float value) {
+        float t = Mth.clamp(value, 0.0F, 1.0F);
+        return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
     }
 
     public static boolean isLegActive(int index) {
@@ -578,9 +588,6 @@ public final class TripodSurfaceWalker {
     }
 
     /**
-     * Resolve support displacement along the walker's facing direction.
-     * A small bounded side correction is retained for terrain alignment, but most of the
-     * body's travel must come from the planted feet pulling the chassis forward.
      */
     /**
      * Move the chassis from the actual planted-foot support estimate. A failed support
