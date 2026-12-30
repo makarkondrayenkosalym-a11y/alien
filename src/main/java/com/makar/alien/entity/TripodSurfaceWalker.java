@@ -41,7 +41,6 @@ public final class TripodSurfaceWalker {
     private final TripodEntity entity;
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
     private final Vec3[] footAnchors = new Vec3[6];
-    private final boolean[] footAnchorValid = new boolean[6];
     private final Vec3[] swingStarts = new Vec3[6];
     private final Vec3[] swingTargets = new Vec3[6];
     private final boolean[] swinging = new boolean[6];
@@ -53,7 +52,6 @@ public final class TripodSurfaceWalker {
     private int routeCooldown;
     private float gaitPhase;
     private int stuckTicks;
-    private boolean stopRequested;
 
     public TripodSurfaceWalker(TripodEntity entity) {
         this.entity = entity;
@@ -66,7 +64,6 @@ public final class TripodSurfaceWalker {
         }
         if (destination == null || destination.distanceToSqr(target) > 9.0D) {
             destination = target;
-            stopRequested = false;
             route = Collections.emptyList();
             routeIndex = 0;
             routeCooldown = 0;
@@ -80,8 +77,7 @@ public final class TripodSurfaceWalker {
         route = Collections.emptyList();
         routeIndex = 0;
         routeCooldown = 0;
-        stopRequested = hasSwingingFoot();
-        entity.setWalkerMotion(gaitPhase, stopRequested);
+        entity.setWalkerMotion(gaitPhase, false);
     }
 
     public boolean isMoving() {
@@ -94,7 +90,7 @@ public final class TripodSurfaceWalker {
         }
 
         entity.getNavigation().stop();
-        boolean walkingRequested = destination != null || stopRequested;
+        boolean walkingRequested = destination != null;
         entity.setNoGravity(walkingRequested);
         if (walkingRequested) {
             entity.setDeltaMovement(Vec3.ZERO);
@@ -103,25 +99,10 @@ public final class TripodSurfaceWalker {
 
         if (!initialized) {
             initializeFeet();
-            entity.setWalkerFootAnchors(footAnchors, footAnchorValid);
         }
 
         if (destination == null) {
-            if (stopRequested) {
-                gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
-                updateFootCycle(entity.getY());
-                entity.setWalkerFootAnchors(footAnchors, footAnchorValid);
-                boolean stillSwinging = hasSwingingFoot();
-                entity.setWalkerMotion(gaitPhase, stillSwinging);
-                if (!stillSwinging) {
-                    stopRequested = false;
-                    entity.setNoGravity(false);
-                    entity.setWalkerMotion(gaitPhase, false);
-                }
-            } else {
-                entity.setWalkerFootAnchors(footAnchors, footAnchorValid);
-                entity.setWalkerMotion(gaitPhase, false);
-            }
+            entity.setWalkerMotion(gaitPhase, false);
             return;
         }
 
@@ -133,11 +114,7 @@ public final class TripodSurfaceWalker {
             routeCooldown = 45;
         }
         if (route.isEmpty()) {
-            if (hasSwingingFoot()) {
-                clearDestination();
-            } else {
-                entity.setWalkerMotion(gaitPhase, false);
-            }
+            entity.setWalkerMotion(gaitPhase, false);
             return;
         }
 
@@ -165,7 +142,6 @@ public final class TripodSurfaceWalker {
 
         gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
         updateFootCycle(waypoint.y);
-        entity.setWalkerFootAnchors(footAnchors, footAnchorValid);
         entity.setWalkerMotion(gaitPhase, true);
         Vec3 supportedBody = calculateBodyFromSupport();
         if (supportedBody == null) {
@@ -207,15 +183,6 @@ public final class TripodSurfaceWalker {
         }
     }
 
-    private boolean hasSwingingFoot() {
-        for (boolean footSwinging : swinging) {
-            if (footSwinging) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private void initializeFeet() {
         double baseX = entity.getX();
         double baseZ = entity.getZ();
@@ -236,13 +203,11 @@ public final class TripodSurfaceWalker {
             double x = baseX + offset.x;
             double z = baseZ + offset.z;
             footAnchors[i] = sampleLandingSurface(x, z, baseY);
-            footAnchorValid[i] = footAnchors[i] != null;
-            if (!footAnchorValid[i]) {
-                // This is only a geometry fallback, not a confirmed contact or IK target.
+            if (footAnchors[i] == null) {
                 footAnchors[i] = new Vec3(x, baseY, z);
             }
-            swingStarts[i] = footAnchorValid[i] ? footAnchors[i] : null;
-            swingTargets[i] = swingStarts[i];
+            swingStarts[i] = footAnchors[i];
+            swingTargets[i] = footAnchors[i];
         }
         initialized = true;
     }
@@ -270,14 +235,9 @@ public final class TripodSurfaceWalker {
         // A completed swing locks its sole onto the actual sampled collision surface.
         for (int i = 0; i < 6; i++) {
             if (landing[i]) {
-                if (swingTargets[i] != null) {
-                    footAnchors[i] = swingTargets[i];
-                    footAnchorValid[i] = true;
-                    entity.onFootPlant(BlockPos.containing(
-                            footAnchors[i].x, footAnchors[i].y - 0.02D, footAnchors[i].z));
-                } else {
-                    footAnchorValid[i] = false;
-                }
+                footAnchors[i] = swingTargets[i];
+                entity.onFootPlant(BlockPos.containing(
+                        footAnchors[i].x, footAnchors[i].y - 0.02D, footAnchors[i].z));
             }
         }
 
@@ -288,7 +248,7 @@ public final class TripodSurfaceWalker {
 
         for (int i = 0; i < 6; i++) {
             if (enteringSwing[i]) {
-                swingStarts[i] = footAnchorValid[i] ? footAnchors[i] : null;
+                swingStarts[i] = footAnchors[i];
                 Vec3 baseOffset = rotatedFootOffset(i, 0.0F);
                 float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
                 Vec3 forward = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
@@ -296,28 +256,19 @@ public final class TripodSurfaceWalker {
                 Vec3 proposed = supportBody.add(baseOffset).add(forward.scale(STRIDE_LENGTH * 0.5D));
                 swingTargets[i] = sampleLandingSurface(proposed.x, proposed.z, preferredLandingY);
                 if (swingTargets[i] == null) {
-                    // Retain the last confirmed point; never promote an airborne fallback to support.
+                    // A foot cannot transfer weight to an unverified point in the air.
                     swingTargets[i] = swingStarts[i];
-                }
-                if (swingStarts[i] == null && swingTargets[i] != null) {
-                    // Reacquire only from a successfully sampled surface.
-                    swingStarts[i] = swingTargets[i];
                 }
             }
 
             if (nowSwinging[i]) {
+                float t = phaseProgress[i];
+                float eased = t * t * (3.0F - 2.0F * t);
                 Vec3 start = swingStarts[i];
                 Vec3 end = swingTargets[i];
-                if (start != null && end != null) {
-                    float t = phaseProgress[i];
-                    float eased = t * t * (3.0F - 2.0F * t);
-                    Vec3 interpolated = start.lerp(end, eased);
-                    double lift = Math.sin(t * Math.PI) * 0.85D;
-                    footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
-                    footAnchorValid[i] = true;
-                } else {
-                    footAnchorValid[i] = false;
-                }
+                Vec3 interpolated = start.lerp(end, eased);
+                double lift = Math.sin(t * Math.PI) * 0.85D;
+                footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
             }
             swinging[i] = nowSwinging[i];
         }
@@ -345,7 +296,7 @@ public final class TripodSurfaceWalker {
         int count = 0;
 
         for (int i = 0; i < 6; i++) {
-            if (!support[i] || !footAnchorValid[i] || footAnchors[i] == null) {
+            if (!support[i] || footAnchors[i] == null) {
                 continue;
             }
 

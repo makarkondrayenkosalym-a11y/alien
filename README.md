@@ -1,6 +1,6 @@
 # Alien Hexapod Stalker — Forge 1.20.1
 
-**Version:** 1.5.0
+**Version:** 1.4.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -11,12 +11,6 @@
 - Visual model scale: 9.0×. The rendered walker is roughly 36 blocks tall, but its physical service chassis is deliberately compact (2.2 blocks wide × 3.6 high) so the legs and body can pass through forest canopies instead of colliding with leaves at every height.
 
 ## Articulated movement
-
-### 1.5.0 locomotion reliability
-- The server now publishes all six world-space sole anchors through entity data. The renderer solves the model against those same anchors instead of independently inventing client-side landing points.
-- Client collision samples are accepted only when a real collision surface is found; a failed sample preserves the last confirmed contact.
-- The two-link IK clamps one reachable ankle target and uses that corrected point for both hip and knee solving, preventing a downstream joint from chasing an unreachable target.
-- When navigation stops during a swing, the gait completes the current foot transfer and settles before the walking state is cleared.
 - Every one of the six legs has a three-part hierarchy: upper strut, moving knee section and lower foot section.
 - Registered Forge's normal entity-gravity attribute (0.08) in the custom attribute supplier; this prevents the null-gravity ticking crash on Forge 1.20.1.
 - The original long metallic beam in each leg is split into three continuous pieces. The split pivots are calculated through the beam's original Blockbench rotation, so the neutral pose preserves the uploaded model's geometry.
