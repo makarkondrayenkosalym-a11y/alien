@@ -1344,17 +1344,23 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // The sensor scans independently and counteracts a fraction of the body's pitch.
         // The sensor has a longer mechanical travel than a humanoid head and visibly
         // follows the independent look controller while the chassis keeps its course.
+        int rayState = entity.getHeatRayState();
+        float rayProgress = entity.getHeatRayProgress();
+        float rayLoad = rayState == 1 ? rayProgress
+                : rayState == 2 ? 1.0F - rayProgress * 0.16F : 0.0F;
+        float rayRecoil = rayState == 2 ? Mth.sin(ageInTicks * 1.45F) * 0.025F : 0.0F;
         sensor.xRot = baseSensorX + headPitch * 0.0050F - assembly.xRot * 0.56F
                 + footfallImpact * 0.012F
                 + Mth.sin(ageInTicks * 0.010F) * (walk > 0.05F ? 0.064F : 0.125F)
-                + Mth.sin(ageInTicks * 0.027F) * (walk > 0.05F ? 0.014F : 0.022F);
-        sensor.yRot = baseSensorY + netHeadYaw * 0.0058F;
+                + Mth.sin(ageInTicks * 0.027F) * (walk > 0.05F ? 0.014F : 0.022F)
+                + rayLoad * 0.040F + rayRecoil;
+        sensor.yRot = baseSensorY + netHeadYaw * 0.0058F
                 + Mth.sin(ageInTicks * 0.007F) * 0.105F
                 + Mth.sin(ageInTicks * 0.019F) * 0.020F;
-        sensor.zRot = baseSensorZ - assembly.zRot * 0.55F;
+        sensor.zRot = baseSensorZ - assembly.zRot * 0.55F - rayLoad * 0.018F;
         float sensorServo = Mth.sin(ageInTicks * 0.015F) * (walk > 0.05F ? 0.032F : 0.052F);
-        leftSide.zRot = baseLeftZ + sensorServo + footfallImpact * 0.012F;
-        rightSide.zRot = baseRightZ - sensorServo - footfallImpact * 0.012F;
+        leftSide.zRot = baseLeftZ + sensorServo + footfallImpact * 0.012F + rayLoad * 0.026F;
+        rightSide.zRot = baseRightZ - sensorServo - footfallImpact * 0.012F - rayLoad * 0.026F;
 
         for (int i = 0; i < legs.length; i++) {
             if (!TripodSurfaceWalker.isLegActive(i)) {
