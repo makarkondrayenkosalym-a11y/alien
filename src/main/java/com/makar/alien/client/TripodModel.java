@@ -1177,6 +1177,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // Solve the three rigid struts as one smooth, controlled arc. The second hinge
         // folds a little deeper during recovery, like a heavy mechanical hock gathering
         // beneath the chassis before the foot reaches forward to plant.
+        float swingFold = swinging
+                ? TripodSurfaceWalker.swingLiftFactor(swingProgress) : 0.0F;
         float hockBias = swinging ? 0.10F + swingFold * 0.38F : 0.10F;
         if (!solveSmoothThreeLink(points, fixedTarget, targetDirection, bendDirection,
                 firstLength, secondLength, thirdLength, hockBias)) {
