@@ -74,6 +74,10 @@ public final class TripodEntity extends IronGolem {
     }
 
     /** Returns the server-authoritative world-space sole anchor for one of the six legs. */
+    public boolean hasWalkerFootAnchors() {
+        return this.entityData.get(DATA_FOOT_ANCHORS).getBoolean("initialized");
+    }
+
     public Vec3 getWalkerFootAnchor(int index) {
         if (index < 0 || index >= 6) {
             return null;
@@ -89,6 +93,7 @@ public final class TripodEntity extends IronGolem {
 
     void setWalkerFootAnchors(Vec3[] anchors, boolean[] validAnchors) {
         CompoundTag synchronizedAnchors = new CompoundTag();
+        synchronizedAnchors.putBoolean("initialized", true);
         for (int i = 0; i < 6; i++) {
             Vec3 anchor = anchors[i];
             if (!validAnchors[i] || anchor == null) {

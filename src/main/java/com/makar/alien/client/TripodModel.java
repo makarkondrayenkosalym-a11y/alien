@@ -624,6 +624,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         if (cache.tickBucket != bucket) {
             for (int i = 0; i < legs.length; i++) {
                 Vec3 authoritativeFoot = entity.getWalkerFootAnchor(i);
+                boolean authoritativeAnchorsReady = entity.hasWalkerFootAnchors();
+                if (authoritativeAnchorsReady && authoritativeFoot == null) {
+                    // The server explicitly has no confirmed anchor for this leg.
+                    continue;
+                }
                 SurfaceContact contact = authoritativeFoot != null
                         ? findFootSurfaceAt(entity, authoritativeFoot.x, authoritativeFoot.z, authoritativeFoot.y)
                         : findFootSurface(entity, i);
@@ -859,7 +864,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         }
 
         Vec3 authoritativeFoot = entity.getWalkerFootAnchor(index);
-        if (authoritativeFoot != null) {
+        if (entity.hasWalkerFootAnchors()) {
+            if (authoritativeFoot == null) {
+                // Do not invent a client-only foot position after the server marked it unanchored.
+                return;
+            }
             boolean inSwing = step >= stanceEnd && walk > 0.035F;
             Vec3 renderFoot = authoritativeFoot;
             if (inSwing && cache.anchorInitialized[index] && cache.footAnchors[index] != null) {
