@@ -79,7 +79,33 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_SWING_PROGRESS =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
-    private static final float DEFAULT_GAIT_RATE = 0.02243995F;
+    private static final EntityDataAccessor<Integer> DATA_FOOT_ANCHOR_MASK =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<BlockPos> DATA_FOOT_0_ORIGIN =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BLOCK_POS);
+    private static final EntityDataAccessor<Float> DATA_FOOT_0_X =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_FOOT_0_Y =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_FOOT_0_Z =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<BlockPos> DATA_FOOT_1_ORIGIN =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BLOCK_POS);
+    private static final EntityDataAccessor<Float> DATA_FOOT_1_X =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_FOOT_1_Y =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_FOOT_1_Z =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<BlockPos> DATA_FOOT_2_ORIGIN =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BLOCK_POS);
+    private static final EntityDataAccessor<Float> DATA_FOOT_2_X =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_FOOT_2_Y =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_FOOT_2_Z =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final float DEFAULT_GAIT_RATE = 0.03926991F;
     private int hornCooldown = 20 * 18;
     private int heatRayCooldown = 20 * 5;
     private int heatRayChargeTicks;
@@ -114,6 +140,19 @@ public final class TripodEntity extends IronGolem {
         this.entityData.define(DATA_SWING_TARGET_Y, 0.0F);
         this.entityData.define(DATA_SWING_TARGET_Z, 0.0F);
         this.entityData.define(DATA_SWING_PROGRESS, 0.0F);
+        this.entityData.define(DATA_FOOT_ANCHOR_MASK, 0);
+        this.entityData.define(DATA_FOOT_0_ORIGIN, BlockPos.ZERO);
+        this.entityData.define(DATA_FOOT_0_X, 0.0F);
+        this.entityData.define(DATA_FOOT_0_Y, 0.0F);
+        this.entityData.define(DATA_FOOT_0_Z, 0.0F);
+        this.entityData.define(DATA_FOOT_1_ORIGIN, BlockPos.ZERO);
+        this.entityData.define(DATA_FOOT_1_X, 0.0F);
+        this.entityData.define(DATA_FOOT_1_Y, 0.0F);
+        this.entityData.define(DATA_FOOT_1_Z, 0.0F);
+        this.entityData.define(DATA_FOOT_2_ORIGIN, BlockPos.ZERO);
+        this.entityData.define(DATA_FOOT_2_X, 0.0F);
+        this.entityData.define(DATA_FOOT_2_Y, 0.0F);
+        this.entityData.define(DATA_FOOT_2_Z, 0.0F);
     }
 
     public float getWalkerGaitPhase() {
@@ -141,6 +180,71 @@ public final class TripodEntity extends IronGolem {
     public float getWalkerSwingProgress() {
         return this.entityData.get(DATA_SWING_ACTIVE)
                 ? Mth.clamp(this.entityData.get(DATA_SWING_PROGRESS), 0.0F, 1.0F) : 0.0F;
+    }
+
+    /**
+     * Server-authoritative world-space contact for a planted foot. The bit mask makes an
+     * uninitialized anchor distinguishable from a legitimate contact at world origin.
+     */
+    public Vec3 getWalkerFootAnchor(int leg) {
+        if (leg < 0 || leg >= TripodSurfaceWalker.LEG_COUNT
+                || (this.entityData.get(DATA_FOOT_ANCHOR_MASK) & (1 << leg)) == 0) {
+            return null;
+        }
+        BlockPos origin = this.entityData.get(footAnchorOriginAccessor(leg));
+        return new Vec3(
+                origin.getX() + this.entityData.get(footAnchorXAccessor(leg)),
+                origin.getY() + this.entityData.get(footAnchorYAccessor(leg)),
+                origin.getZ() + this.entityData.get(footAnchorZAccessor(leg)));
+    }
+
+    void setWalkerFootAnchor(int leg, Vec3 contact) {
+        if (leg < 0 || leg >= TripodSurfaceWalker.LEG_COUNT || contact == null) {
+            return;
+        }
+        BlockPos origin = BlockPos.containing(contact.x, contact.y, contact.z);
+        this.entityData.set(footAnchorOriginAccessor(leg), origin);
+        this.entityData.set(footAnchorXAccessor(leg), (float) (contact.x - origin.getX()));
+        this.entityData.set(footAnchorYAccessor(leg), (float) (contact.y - origin.getY()));
+        this.entityData.set(footAnchorZAccessor(leg), (float) (contact.z - origin.getZ()));
+        this.entityData.set(DATA_FOOT_ANCHOR_MASK,
+                this.entityData.get(DATA_FOOT_ANCHOR_MASK) | (1 << leg));
+    }
+
+    private static EntityDataAccessor<BlockPos> footAnchorOriginAccessor(int leg) {
+        switch (leg) {
+            case 0: return DATA_FOOT_0_ORIGIN;
+            case 1: return DATA_FOOT_1_ORIGIN;
+            case 2: return DATA_FOOT_2_ORIGIN;
+            default: throw new IllegalArgumentException("Invalid tripod leg: " + leg);
+        }
+    }
+
+    private static EntityDataAccessor<Float> footAnchorXAccessor(int leg) {
+        switch (leg) {
+            case 0: return DATA_FOOT_0_X;
+            case 1: return DATA_FOOT_1_X;
+            case 2: return DATA_FOOT_2_X;
+            default: throw new IllegalArgumentException("Invalid tripod leg: " + leg);
+        }
+    }
+
+    private static EntityDataAccessor<Float> footAnchorYAccessor(int leg) {
+        switch (leg) {
+            case 0: return DATA_FOOT_0_Y;
+            case 1: return DATA_FOOT_1_Y;
+            case 2: return DATA_FOOT_2_Y;
+            default: throw new IllegalArgumentException("Invalid tripod leg: " + leg);
+        }
+    }
+
+    private static EntityDataAccessor<Float> footAnchorZAccessor(int leg) {
+        switch (leg) {
+            case 0: return DATA_FOOT_0_Z;
+            case 1: return DATA_FOOT_1_Z;
+            case 2: return DATA_FOOT_2_Z;
+            default: throw new IllegalArgumentException("Invalid tripod leg: " + leg);
+        }
     }
 
     public float getWalkerGaitRate() {
