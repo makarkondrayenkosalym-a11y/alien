@@ -1575,7 +1575,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     footZ = (float) (supportSin * worldDX + supportCos * worldDZ);
                     footHeight = (float) (anchor.y - renderY);
                 } else {
-                    // Safe spawn fallback before the server has published all three contacts.
+                    // Before the server's first sample, only a successful local collision probe
+                    // may temporarily contribute to the visual balance estimate.
+                    if (!contacts.surfaceValid[i]) {
+                        continue;
+                    }
                     footX = FOOT_LOCAL_X[i] + contacts.localOffsetX[i];
                     footZ = FOOT_LOCAL_Z[i] + contacts.localOffsetZ[i];
                     footHeight = contacts.heightDelta[i];

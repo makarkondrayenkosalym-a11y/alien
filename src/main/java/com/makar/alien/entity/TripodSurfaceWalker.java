@@ -536,19 +536,10 @@ public final class TripodSurfaceWalker {
                 swingProbeCooldown[i]--;
             }
             if (enteringSwing[i]) {
-                Vec3 takeoff = footAnchorValid[i] ? footAnchors[i] : null;
-                if (takeoff == null) {
-                    Vec3 expected = entity.position().add(
-                            rotatedFootOffset(i, STRIDE_LENGTH * 0.5F));
-                    takeoff = sampleLandingSurface(expected.x, expected.z, preferredLandingY);
-                    if (takeoff != null) {
-                        footAnchors[i] = takeoff;
-                        footAnchorValid[i] = true;
-                        entity.setWalkerFootAnchor(i, takeoff);
-                    }
-                }
-                swingStarts[i] = takeoff;
-                swingStartValid[i] = takeoff != null;
+                // Only a previously confirmed support can be the takeoff anchor.
+                // Missing contacts are reacquired once by the throttled retry below.
+                swingStarts[i] = footAnchorValid[i] ? footAnchors[i] : null;
+                swingStartValid[i] = swingStarts[i] != null;
                 swingYaw[i] = entity.getYRot();
                 swingTargetValid[i] = false;
                 swingProbeCooldown[i] = 0;
