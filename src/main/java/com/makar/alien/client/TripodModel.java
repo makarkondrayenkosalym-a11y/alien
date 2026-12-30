@@ -1559,8 +1559,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 supportZZ += footZ * footZ;
                 supportCount += 1.0F;
             } else {
-                float swing = entity.getWalkerSwingProgress();
-                totalLift += TripodSurfaceWalker.swingLiftFactor(swing);
+                totalLift += TripodSurfaceWalker.swingLiftFactor(swingProgress);
             }
         }
 
