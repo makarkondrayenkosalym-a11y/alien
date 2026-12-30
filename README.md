@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.1.4
+**Version:** 3.1.5
+
+## 3.1.5 — Source-aligned toe contacts and length-preserving IK
+- Recalculated the ground anchor for each leg from the centre of its actual distal toe face in `exxxe.bbmodel`. Server movement, client stance prediction and IK now share the same three contact coordinates; the previous anchors were offset by up to about 3 blocks from the visible rear/middle toe.
+- Replaced the previous ankle-to-toe corner vectors with the centre of each toe end face. This removes a false sideways offset introduced by using one extreme vertex instead of the real contact centre.
+- Reworked the FABRIK pass so all seed and fallback directions remain in the authored target/pole plane. Removed the post-pass joint projection, which altered link lengths after the solver had restored them. Added convergence tolerance and up to 24 iterations.
+- Preserves the original 81-block rig, source toe geometry, 24-block planted sweep and server-authoritative collision contacts.
 
 ## 3.1.4 — Pole-stabilized three-joint IK
 - The solver now derives each leg's bend plane from its actual authored hip-to-knee offset instead of assuming a fixed X direction. This accounts for the unusual rear `bone6` rotation as well as the left/right splay.
@@ -71,4 +77,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.4\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.5\`.
