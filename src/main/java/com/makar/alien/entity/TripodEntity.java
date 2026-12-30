@@ -413,19 +413,44 @@ public final class TripodEntity extends IronGolem {
         }
 
         if (this.heatRayCooldown <= 0) {
-            Player target = this.level().getNearestPlayer(this, HEAT_RAY_RANGE);
-            if (target != null && target.isAlive() && !target.isSpectator()) {
-                double distanceSqr = this.distanceToSqr(target);
-                // The ray is reserved for distant engagements; at close range the planted
-                // feet and their shockwaves become the primary threat.
-                if (distanceSqr >= 22.0D * 22.0D && distanceSqr <= HEAT_RAY_RANGE * HEAT_RAY_RANGE) {
-                    beginHeatRay(target);
-                }
+            LivingEntity target = findNearestCombatTarget();
+            if (target != null) {
+                beginHeatRay(target);
+            } else {
+                // Avoid scanning the full combat volume every single server tick.
+                this.heatRayCooldown = 20 * 2;
             }
         }
     }
 
-    private void beginHeatRay(Player target) {
+    private LivingEntity findNearestCombatTarget() {
+        AABB searchBounds = this.getBoundingBox().inflate(
+                HEAT_RAY_RANGE, HEAT_RAY_RANGE, HEAT_RAY_RANGE);
+        double minimumDistanceSqr = 22.0D * 22.0D;
+        double maximumDistanceSqr = HEAT_RAY_RANGE * HEAT_RAY_RANGE;
+        LivingEntity nearest = null;
+        double nearestDistanceSqr = maximumDistanceSqr;
+
+        for (LivingEntity candidate : this.level().getEntitiesOfClass(
+                LivingEntity.class, searchBounds,
+                entity -> entity != this && !(entity instanceof TripodEntity)
+                        && entity.isAlive() && !entity.isSpectator())) {
+            double distanceSqr = this.distanceToSqr(candidate);
+            // The long-range weapon handles the outer ring; planted feet punish anything
+            // that closes inside 22 blocks. Other tripods are ignored so they do not
+            // automatically attack one another when several are placed together.
+            if (distanceSqr < minimumDistanceSqr || distanceSqr > maximumDistanceSqr) {
+                continue;
+            }
+            if (distanceSqr < nearestDistanceSqr) {
+                nearest = candidate;
+                nearestDistanceSqr = distanceSqr;
+            }
+        }
+        return nearest;
+    }
+
+    private void beginHeatRay(LivingEntity target) {
         this.heatRayTarget = target;
         this.heatRayLockedPoint = target.getBoundingBox().getCenter();
         this.heatRayChargeTicks = 0;
