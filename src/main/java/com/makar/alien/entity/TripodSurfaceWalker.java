@@ -245,7 +245,7 @@ public final class TripodSurfaceWalker {
                 stuckTicks = 0;
             }
         }
-        entity.setWalkerMotion(gait.phase(), next != null, gait.rate());
+        entity.setWalkerMotion(gait.phase(), next != null || hasSwingingLeg(), gait.rate());
 
         if (horizontalDistanceSqr(entity.position(), destination) < 6.25D
                 && Math.abs(entity.getY() - destination.y) < 3.0D) {
