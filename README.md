@@ -73,7 +73,7 @@
 - One leg at most is in recovery at a time; the other two remain planted on sampled collision surfaces. The 70% stance / 30% swing split and 120-degree phase spacing guarantee non-overlapping swing windows.
 - The travelling wave uses an 18-block planted sweep, 6-block toe lift, 2.3-block outward recovery arc and 160-tick base cycle.
 - Server world-space anchors determine the real landing points and footfall effects. Surface queries inspect loaded collision shapes only; unsupported landings are rejected and chunks are never force-loaded.
-- Client FABRIK solves the four-part mechanical strut to the same synchronized foot anchor. The sole aligns to sampled slopes, while the chassis balances over the two actual support contacts.
+- Client smooth three-link IK solves the four-part mechanical strut to the same synchronized foot anchor. The knee and hock follow a length-exact curved path, the sole aligns to sampled slopes, and the chassis balances over the two actual support contacts.
 - The support centroid includes terrain-contact offsets and is eased over time. Chassis lean, pitch and fore/aft weight transfer now respond to the real contact points rather than only the neutral model pivots.
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
