@@ -46,6 +46,23 @@ public final class TripodSurfaceWalker {
     // A 50-block sweep lets the leading sole reach roughly 25 blocks ahead.
     public static final float STRIDE_LENGTH = 50.0F;
     public static final float STEP_LIFT = 6.80F;
+    private static final float SWING_SIDE_REACH = 2.65F;
+    private static final float[] SWING_SIDE_SIGN = {-1.0F, 0.18F, 1.0F};
+
+    /**
+     * The moving sole makes a broad outward arc before returning to its exact sampled
+     * landing point. This adds a visible three-dimensional sweep without changing the
+     * server-authoritative start/end contacts.
+     */
+    public static Vec3 swingSideOffset(int legIndex, float progress, float yawDegrees) {
+        if (!isLegActive(legIndex)) {
+            return Vec3.ZERO;
+        }
+        float arc = Mth.sin(Mth.clamp(progress, 0.0F, 1.0F) * Mth.PI);
+        float distance = SWING_SIDE_REACH * SWING_SIDE_SIGN[legIndex] * arc;
+        float yaw = yawDegrees * Mth.DEG_TO_RAD;
+        return new Vec3(Mth.cos(yaw) * distance, 0.0D, Mth.sin(yaw) * distance);
+    }
 
     /**
      * A cinematic three-stage recovery: the sole pauses while the knee first folds,
@@ -518,9 +535,10 @@ public final class TripodSurfaceWalker {
                 Vec3 start = swingStarts[i];
                 Vec3 end = swingTargets[i];
                 Vec3 interpolated = start.lerp(end, reach);
+                Vec3 sideArc = swingSideOffset(i, t, entity.getYRot());
                 double lift = STEP_LIFT * swingLiftFactor(t)
                         * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.08D);
-                footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
+                footAnchors[i] = interpolated.add(sideArc).add(0.0D, lift, 0.0D);
             }
             swinging[i] = nowSwinging[i];
         }
