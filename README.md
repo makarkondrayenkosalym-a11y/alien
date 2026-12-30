@@ -1,6 +1,11 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.1.8
+**Version:** 3.1.9
+
+## 3.1.9 — Radial outward knee plane
+- Replaced the bend-side guess based on the source beam's local slant with a radial pole derived from each hip's position around the chassis. The pole is transformed into the leg's neutral local frame before solving, so all three knees bow away from the central body even when one leg has a very different authored rotation.
+- The pole is projected onto the plane perpendicular to the actual ankle reach. Authored joint directions remain as a deterministic fallback only when the radial direction degenerates.
+- Preserves the smooth length-exact three-link arc, 18-block stance sweep, 6-block toe lift and confirmed ground-contact targets.
 
 ## 3.1.8 — Smooth three-link cinematic gait
 - Replaced the free-running FABRIK bend with a length-exact three-link arc solver. The knee and hock now follow one continuous, controlled curve rather than folding into an inward knee plus a sharp reverse kink; the arc is aimed back onto the exact planted ankle target.
@@ -93,4 +98,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.8\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.9\`.
