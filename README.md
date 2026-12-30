@@ -1,6 +1,11 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.1.5
+**Version:** 3.1.6
+
+## 3.1.6 — Mirrored-knee singularity guard
+- Added a final pole-side check after the 3-link FABRIK solve. If the knee converges to the mirrored solution near full extension, the knee and hock are reflected together through the reach axis onto the authored bend side.
+- The correction is a true reflection in the pole plane, not a positional projection: it preserves every segment length and the solved ankle target exactly.
+- Keeps the 3.1.5 source-measured sole centres and matching server/client contact coordinates.
 
 ## 3.1.5 — Source-aligned toe contacts and length-preserving IK
 - Recalculated the ground anchor for each leg from the centre of its actual distal toe face in `exxxe.bbmodel`. Server movement, client stance prediction and IK now share the same three contact coordinates; the previous anchors were offset by up to about 3 blocks from the visible rear/middle toe.
@@ -77,4 +82,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.5\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.6\`.
