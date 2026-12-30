@@ -1,11 +1,13 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.0.4
+**Version:** 3.0.5
 
-## 3.0.4 — Continuous grounded locomotion
-- The gait cycle is shortened from 300 to 120 ticks, the stride is reduced to 24 blocks and toe lift to 4 blocks. The leg now completes a smooth lift-reach-plant arc without a long suspended pause.
-- When the surface graph cannot connect a route, the walker uses a short collision-checked ground step and continues its synchronized gait instead of freezing in place.
-- The large three-legged rig, world-space foot anchors, collision checks and terrain-aware balance are retained.
+## 3.0.5 — Route-driven chassis movement and adaptive footing
+- The gait runs at 120 ticks, with a 24-block planted sweep and 4-block toe lift. Each recovery follows a continuous lift-reach-plant arc.
+- On ordinary ground, the chassis advances toward the actual route waypoint using short steps validated against loaded collision surfaces. Forward travel no longer depends on the support-centroid estimate.
+- Ground probes progressively shorten near uneven edges and obstacles. If the surface graph cannot connect a route, the same validated stepper is used as a fallback.
+- The original support-driven movement remains available for genuine vertical transitions such as trunks and raised terrain.
+- Foot anchors, collision checks, terrain-aware balance and the colossal three-legged rig are retained.
 - Forge 1.20.1 / 47.2.0 / Java 17. CI build and live-game animation testing are required.
 
 ## Three-leg surface gait (current 3.0.x rig)
@@ -33,4 +35,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.4\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.5\`.
