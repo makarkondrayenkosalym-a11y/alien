@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.1.0
+**Version:** 3.1.1
+
+## 3.1.1 — Long-distance film gait
+- Increased the planted sweep from 24 to 30 blocks, the toe lift from 4.2 to 5 blocks and the outward recovery arc from 2.8 to 3.3 blocks. The leg now reaches farther before the chassis is pulled after it.
+- Raised the far-pursuit gait ceiling from 1.18× to 1.32× and spread the distance ramp across 24–160 blocks, so a distant target produces a committed long march rather than an early, barely noticeable speed increase.
+- The support-driven chassis solver now permits a small reverse correction and a wider lateral pull. During turns, the upper tower can settle over the two planted supports instead of only accepting forward motion.
+- Preserved the 160-tick base cycle, synchronized world-space foot contacts, collision-checked landings and the approximately 81-block rig.
 
 ## 3.1.0 — Loaded-foot balance and asymmetric recovery
 - Chassis lean, roll, pitch and terrain balance now use the exact server-published positions of the two planted feet, including their real fore/aft stride offsets and height differences.
@@ -25,10 +31,10 @@
 - Preserved ground-first support selection, conservative contact heights, route-driven chassis steps, the 120-tick cycle, terrain-aware balance and the colossal three-legged rig.
 - Forge 1.20.1 / 47.2.0 / Java 17. CI build and live-game animation testing are required.
 
-## Three-leg surface gait (current 3.0.x rig)
+## Three-leg surface gait (current 3.1.x rig)
 - The exact Blockbench rig has three active mechanical legs: bone10, bone6 and bone11. There are no hidden spare support legs.
 - One leg at most is in recovery at a time; the other two remain planted on sampled collision surfaces. The 70% stance / 30% swing split and 120-degree phase spacing guarantee non-overlapping swing windows.
-- The travelling wave uses a 24-block planted sweep, 4.2-block toe lift, 2.8-block outward recovery arc and 160-tick base cycle.
+- The travelling wave uses a 30-block planted sweep, 5-block toe lift, 3.3-block outward recovery arc and 160-tick base cycle.
 - Server world-space anchors determine the real landing points and footfall effects. Surface queries inspect loaded collision shapes only; unsupported landings are rejected and chunks are never force-loaded.
 - Client FABRIK solves the four-part mechanical strut to the same synchronized foot anchor. The sole aligns to sampled slopes, while the chassis balances over the two actual support contacts.
 - The support centroid includes terrain-contact offsets and is eased over time. Chassis lean, pitch and fore/aft weight transfer now respond to the real contact points rather than only the neutral model pivots.
@@ -50,4 +56,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.8\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.1\`.
