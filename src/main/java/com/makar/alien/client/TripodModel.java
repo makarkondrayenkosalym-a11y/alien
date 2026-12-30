@@ -815,7 +815,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
                         boolean treeSurface = state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES);
                         if (treeSurface && deltaY > 0.35D) {
-                            // Prefer the nearest reachable branch, not the highest leaf surface.
+                            // Keep a raised branch as a fallback only; ordinary ground will take precedence.
                             double score = horizontalSqr * 2.4D + deltaY * 0.16D
                                     + Math.max(0.0D, deltaY - 3.0D) * 0.12D;
                             if (score < bestTreeScore) {
@@ -840,10 +840,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         boolean foundTree = bestTreeScore < Double.MAX_VALUE;
         boolean foundGround = bestGroundScore < Double.MAX_VALUE;
-        boolean hasSurface = foundTree || foundGround;
-        double chosenY = foundTree ? bestTreeY : bestGroundY;
-        double chosenX = foundTree ? bestTreeX : bestGroundX;
-        double chosenZ = foundTree ? bestTreeZ : bestGroundZ;
+        boolean hasSurface = foundGround || foundTree;
+
+        // Ground is always the primary support. Elevated logs and leaves are considered only
+        // when there is no ground contact near the sole; a canopy overhead must never pull a
+        // walking leg vertically into the air.
+        boolean useTreeFallback = !foundGround && foundTree;
+        double chosenY = useTreeFallback ? bestTreeY : bestGroundY;
+        double chosenX = useTreeFallback ? bestTreeX : bestGroundX;
+        double chosenZ = useTreeFallback ? bestTreeZ : bestGroundZ;
         double deltaX = chosenX - footX;
         double deltaZ = chosenZ - footZ;
 
