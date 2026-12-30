@@ -53,20 +53,19 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
     private static final float FOOT_SCALE = TripodScale.FOOT_SCALE;
     private static final float[] FOOT_LOCAL_X = {
-            -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
+            -5.136999F, -0.302282F, 6.965571F
     };
     private static final float[] FOOT_LOCAL_Z = {
-            -2.834F * FOOT_SCALE, 0.273F * FOOT_SCALE, -2.834F * FOOT_SCALE
+            -6.377282F, 2.352622F, -6.377269F
     };
 
-    // Complete ankle-to-sole vectors measured from the bundled, rotated Blockbench
-    // toe assemblies (model units; bone10, bone6, bone11 order). The original solver
-    // treated the final 20% beam section as the whole foot, but the authored toe geometry
-    // continues roughly 29 blocks beyond the ankle. That shortened the IK chain so much
-    // that a grounded contact could be mathematically unreachable.
-    private static final float[] LOWER_FOOT_X = {20.01F, -20.25F, 16.68F};
-    private static final float[] LOWER_FOOT_Y = {458.71F, 458.00F, 469.47F};
-    private static final float[] LOWER_FOOT_Z = {-20.25F, 20.49F, -20.25F};
+    // Ankle-to-sole vectors measured to the CENTRE of each distal toe face in the
+    // transformed Blockbench source (model-part pixels; bone10, bone6, bone11 order).
+    // Using face centres instead of one extreme corner removes a false sideways offset
+    // that made the support target disagree with the visible end of each authored foot.
+    private static final float[] LOWER_FOOT_X = {-0.238978F, 0.0F, 16.676835F};
+    private static final float[] LOWER_FOOT_Y = {458.356944F, 458.356975F, 469.468971F};
+    private static final float[] LOWER_FOOT_Z = {0.0F, 0.238981F, 0.000203F};
 
     // Exact names of the three leg groups in the uploaded Blockbench model.
     private static final String[] LEG_NAMES = {"bone10", "bone6", "bone11"};
@@ -1215,10 +1214,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 .fma(hockFold, hockBend).normalize();
         points[2].set(points[1]).fma(secondLength, middleDirection);
 
-        for (int iteration = 0; iteration < 16; iteration++) {
+        for (int iteration = 0; iteration < 24; iteration++) {
             // Backward pass: keep the ankle target fixed and restore every link length.
             Vector3f direction = new Vector3f(points[2]).sub(points[3]);
-            if (direction.length() < 0.0001F) direction.set(0.0F, 1.0F, 0.0F);
+            if (direction.length() < 0.0001F) direction.set(targetDirection);
             points[2].set(points[3]).fma(thirdLength, direction.normalize());
 
             direction.set(points[1]).sub(points[2]);
@@ -1237,12 +1236,13 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             direction.set(fixedTarget).sub(points[2]);
             if (direction.length() < 0.0001F) direction.set(towardTarget);
             points[3].set(points[2]).fma(thirdLength, direction.normalize());
+            if (points[3].distanceSquared(fixedTarget) < 0.0025F) {
+                break;
+            }
 
-            // Keep both hinges in the same authored bend plane after every FABRIK pass.
-            // Without a pole constraint, a long near-straight leg can roll through the reach
-            // axis and solve on the opposite side, making the knee/hock appear to kick upward.
-            constrainJointToPolePlane(points[1], targetDirection, bendDirection);
-            constrainJointToPolePlane(points[2], targetDirection, bendDirection);
+            // The seed and every fallback vector remain in the target/pole plane, so
+            // FABRIK keeps the authored bend side without a post-pass projection.
+            // This preserves the exact segment lengths instead of distorting the final chain.
         }
 
         Vector3f desiredFirstLink = new Vector3f(points[1]).sub(points[0]);
@@ -1304,19 +1304,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         feet[index].z = baseFootPosZ[index];
     }
 
-    /**
-     * Rotate an internal joint around the hip-to-ankle reach axis onto the chosen pole plane.
-     * This preserves its axial position and radius while preventing the knee from flipping
-     * through the straight-leg singularity during long planted steps.
-     */
-    private static void constrainJointToPolePlane(Vector3f point, Vector3f reachAxis, Vector3f pole) {
-        float along = point.dot(reachAxis);
-        float radiusSquared = Math.max(0.0F, point.lengthSquared() - along * along);
-        if (radiusSquared < 0.0001F) {
-            return;
-        }
-        point.set(reachAxis).mul(along).fma((float) Math.sqrt(radiusSquared), pole);
-    }
 
     private static void applyPartRotation(ModelPart part, Quaternionf rotation) {
         Vector3f euler = rotation.getEulerAnglesZYX(new Vector3f());
