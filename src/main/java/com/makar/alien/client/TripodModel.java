@@ -51,7 +51,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     // the complete authored toe assembly below; the rig root itself stays at its original
     // calibrated position instead of moving the whole machine down.
     private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
-    private static final float FOOT_SCALE = TripodScale.FOOT_SCALE;
     private static final float[] FOOT_LOCAL_X = {
             -5.136999F, -0.302282F, 6.965571F
     };
