@@ -42,8 +42,8 @@ import java.util.EnumSet;
  * impacts to strike entities caught beneath its advancing legs.
  */
 public final class TripodEntity extends IronGolem {
-    private static final double PLAYER_SEARCH_RANGE = 192.0D;
-    private static final double STOP_DISTANCE = 14.5D;
+    private static final double PLAYER_SEARCH_RANGE = TripodScale.PLAYER_SEARCH_RANGE;
+    private static final double STOP_DISTANCE = TripodScale.PLAYER_STOP_DISTANCE;
     private static final double STOP_DISTANCE_SQR = STOP_DISTANCE * STOP_DISTANCE;
     private static final EntityDataAccessor<Float> DATA_GAIT_PHASE =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
@@ -57,8 +57,8 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final int HEAT_RAY_CHARGE_TICKS = 48;
     private static final int HEAT_RAY_FIRE_TICKS = 18;
-    private static final double HEAT_RAY_RANGE = 112.0D;
-    private static final double HEAT_RAY_RADIUS = 2.65D;
+    private static final double HEAT_RAY_RANGE = TripodScale.HEAT_RAY_RANGE;
+    private static final double HEAT_RAY_RADIUS = TripodScale.HEAT_RAY_RADIUS;
     private static final EntityDataAccessor<Integer> DATA_SWING_LEG =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_SWING_ACTIVE =
@@ -90,7 +90,7 @@ public final class TripodEntity extends IronGolem {
     public TripodEntity(EntityType<? extends IronGolem> type, Level level) {
         super(type, level);
         this.xpReward = 48;
-        // A 72-block tower with a wide, multi-jointed three-leg chassis.
+        // An 81-block tower with a wide, multi-jointed three-leg chassis.
         this.setMaxUpStep(2.0F);
     }
 
@@ -189,7 +189,7 @@ public final class TripodEntity extends IronGolem {
                 .add(Attributes.ARMOR, 28.0D)
                 // Combat integrations query this value while resolving melee and projectile damage.
                 .add(Attributes.ARMOR_TOUGHNESS, 10.0D)
-                .add(Attributes.FOLLOW_RANGE, 192.0D)
+                .add(Attributes.FOLLOW_RANGE, TripodScale.PLAYER_SEARCH_RANGE)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
                 // Forge 1.20.1 reads this attribute in LivingEntity.travel; custom mobs must declare it.
                 .add(ForgeMod.ENTITY_GRAVITY.get(), 0.08D);
@@ -206,13 +206,14 @@ public final class TripodEntity extends IronGolem {
     @Override
     protected float getStandingEyeHeight(Pose pose, EntityDimensions dimensions) {
         // The entity's collision chassis is compact, but its visible sensor sits high on the tower.
-        return 50.0F;
+        return TripodScale.EYE_HEIGHT;
     }
 
     @Override
     public AABB getBoundingBoxForCulling() {
         // The reaching legs extend well beyond the central body hitbox.
-        return super.getBoundingBoxForCulling().inflate(24.0D, 4.0D, 24.0D);
+        return super.getBoundingBoxForCulling().inflate(TripodScale.CULL_HORIZONTAL, 7.0D,
+                TripodScale.CULL_HORIZONTAL);
     }
 
     @Override
@@ -311,8 +312,8 @@ public final class TripodEntity extends IronGolem {
             serverLevel.sendParticles(ParticleTypes.POOF, impactCenter.x, impactCenter.y + 0.12D,
                     impactCenter.z, 30, 1.65D, 0.22D, 1.65D, 0.024D);
         }
-        final double impactRadius = 15.5D;
-        final double impactHeight = 6.4D;
+        final double impactRadius = TripodScale.SHOCKWAVE_RADIUS;
+        final double impactHeight = TripodScale.SHOCKWAVE_HEIGHT;
         AABB affectedArea = new AABB(
                 impactCenter.x - impactRadius, impactCenter.y - impactHeight, impactCenter.z - impactRadius,
                 impactCenter.x + impactRadius, impactCenter.y + impactHeight, impactCenter.z + impactRadius);
@@ -337,10 +338,10 @@ public final class TripodEntity extends IronGolem {
             double distance = Math.sqrt(distanceSqr);
             // A planted leg is a true physical attack, not just a cosmetic push.
             // The damage falls off toward the edge of the contact shockwave.
-            float stompDamage = (float) (52.0D - 25.0D * (distance / impactRadius));
+            float stompDamage = (float) (58.0D - 28.0D * (distance / impactRadius));
             nearby.hurt(this.damageSources().mobAttack(this), stompDamage);
 
-            double strength = (1.0D - distance / impactRadius) * 1.78D;
+            double strength = (1.0D - distance / impactRadius) * 2.0D;
             if (nearby.isPushable()) {
                 nearby.push(dx / distance * strength, 0.24D * strength, dz / distance * strength);
             }
@@ -426,7 +427,7 @@ public final class TripodEntity extends IronGolem {
     private LivingEntity findNearestCombatTarget() {
         AABB searchBounds = this.getBoundingBox().inflate(
                 HEAT_RAY_RANGE, HEAT_RAY_RANGE, HEAT_RAY_RANGE);
-        double minimumDistanceSqr = 22.0D * 22.0D;
+        double minimumDistanceSqr = TripodScale.HEAT_RAY_MIN_RANGE * TripodScale.HEAT_RAY_MIN_RANGE;
         double maximumDistanceSqr = HEAT_RAY_RANGE * HEAT_RAY_RANGE;
         LivingEntity nearest = null;
         double nearestDistanceSqr = maximumDistanceSqr;
@@ -625,10 +626,10 @@ public final class TripodEntity extends IronGolem {
 
     @Override
     protected void playStepSound(BlockPos pos, BlockState state) {
-        this.playSound(AlienMod.TRIPOD_STEP.get(), 7.8F,
+        this.playSound(AlienMod.TRIPOD_STEP.get(), 8.2F,
                 0.74F + this.random.nextFloat() * 0.045F);
         if ((this.stepCounter++ & 1) == 0) {
-            this.playSound(AlienMod.TRIPOD_SERVO.get(), 1.55F,
+            this.playSound(AlienMod.TRIPOD_SERVO.get(), 1.70F,
                     0.72F + this.random.nextFloat() * 0.06F);
         }
     }
