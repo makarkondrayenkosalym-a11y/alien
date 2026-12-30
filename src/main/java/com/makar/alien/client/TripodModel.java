@@ -975,9 +975,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             strideLocalZ = -TripodSurfaceWalker.STRIDE_LENGTH * 0.5F
                     + (step / stanceEnd) * TripodSurfaceWalker.STRIDE_LENGTH;
         } else {
-            float swingProgress = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
+            float projectedSwingProgress = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
             strideLocalZ = TripodSurfaceWalker.STRIDE_LENGTH * 0.5F
-                    - swingProgress * TripodSurfaceWalker.STRIDE_LENGTH;
+                    - projectedSwingProgress * TripodSurfaceWalker.STRIDE_LENGTH;
         }
         double projectedFootX = baseWorldX + sin * strideLocalZ;
         double projectedFootZ = baseWorldZ + cos * strideLocalZ;
