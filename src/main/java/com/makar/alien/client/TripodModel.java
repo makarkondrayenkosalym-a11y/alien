@@ -773,7 +773,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         // Inspect every real collision box, not the union AABB. Stairs and partial blocks
         // therefore cannot offer imaginary support in empty corners of their bounding box.
-        for (int dy = -3; dy <= 14; dy++) {
+        for (int dy = TripodScale.CLIENT_SURFACE_SCAN_MIN_Y;
+             dy <= TripodScale.CLIENT_SURFACE_SCAN_MAX_Y; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     BlockPos pos = new BlockPos(baseX + dx, baseY + dy, baseZ + dz);
@@ -792,7 +793,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                         }
                         double surfaceY = pos.getY() + bounds.maxY;
                         double deltaY = surfaceY - entityY;
-                        if (deltaY < -4.0D || deltaY > 13.0D) {
+                        if (deltaY < TripodScale.CLIENT_MIN_SURFACE_DELTA
+                                || deltaY > TripodScale.CLIENT_MAX_SURFACE_DELTA) {
                             continue;
                         }
 
@@ -803,7 +805,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                         double dxWorld = surfaceX - footX;
                         double dzWorld = surfaceZ - footZ;
                         double horizontalSqr = dxWorld * dxWorld + dzWorld * dzWorld;
-                        if (horizontalSqr > 0.72D * 0.72D) {
+                        if (horizontalSqr > TripodScale.CLIENT_CONTACT_RADIUS
+                                * TripodScale.CLIENT_CONTACT_RADIUS) {
                             continue;
                         }
 
@@ -842,16 +845,21 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         double deltaZ = chosenZ - footZ;
 
         // Read a small four-point height stencil around the selected contact.
-        double leftHeight = sampleSurfaceHeight(entity, chosenX - 0.35D, chosenZ, chosenY);
-        double rightHeight = sampleSurfaceHeight(entity, chosenX + 0.35D, chosenZ, chosenY);
-        double backHeight = sampleSurfaceHeight(entity, chosenX, chosenZ - 0.35D, chosenY);
-        double frontHeight = sampleSurfaceHeight(entity, chosenX, chosenZ + 0.35D, chosenY);
-        float slopeX = (float) Mth.clamp((rightHeight - leftHeight) / 0.70D, -1.5D, 1.5D);
-        float slopeZ = (float) Mth.clamp((frontHeight - backHeight) / 0.70D, -1.5D, 1.5D);
+        double probeOffset = TripodScale.SLOPE_PROBE_OFFSET;
+        double probeDiameter = TripodScale.SLOPE_PROBE_DIAMETER;
+        double leftHeight = sampleSurfaceHeight(entity, chosenX - probeOffset, chosenZ, chosenY);
+        double rightHeight = sampleSurfaceHeight(entity, chosenX + probeOffset, chosenZ, chosenY);
+        double backHeight = sampleSurfaceHeight(entity, chosenX, chosenZ - probeOffset, chosenY);
+        double frontHeight = sampleSurfaceHeight(entity, chosenX, chosenZ + probeOffset, chosenY);
+        float slopeX = (float) Mth.clamp((rightHeight - leftHeight) / probeDiameter, -1.5D, 1.5D);
+        float slopeZ = (float) Mth.clamp((frontHeight - backHeight) / probeDiameter, -1.5D, 1.5D);
 
-        float localX = (float) Mth.clamp(cos * deltaX - sin * deltaZ, -0.65D, 0.65D);
-        float localZ = (float) Mth.clamp(sin * deltaX + cos * deltaZ, -0.65D, 0.65D);
-        return new SurfaceContact((float) Mth.clamp(chosenY - entityY, -3.0F, 10.5F),
+        float localX = (float) Mth.clamp(cos * deltaX - sin * deltaZ,
+                -TripodScale.CLIENT_LOCAL_OFFSET_LIMIT, TripodScale.CLIENT_LOCAL_OFFSET_LIMIT);
+        float localZ = (float) Mth.clamp(sin * deltaX + cos * deltaZ,
+                -TripodScale.CLIENT_LOCAL_OFFSET_LIMIT, TripodScale.CLIENT_LOCAL_OFFSET_LIMIT);
+        return new SurfaceContact((float) Mth.clamp(chosenY - entityY,
+                TripodScale.CLIENT_HEIGHT_DELTA_MIN, TripodScale.CLIENT_HEIGHT_DELTA_MAX),
                 localX, localZ, slopeX, slopeZ, hasSurface);
     }
 
