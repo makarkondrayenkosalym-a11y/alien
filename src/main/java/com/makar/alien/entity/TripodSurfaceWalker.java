@@ -29,7 +29,6 @@ public final class TripodSurfaceWalker {
 
     // Source-measured distal sole centres in the Blockbench model's local frame.
     // The client uses the same coordinates, keeping server anchors under the visible toes.
-    private static final float FOOT_SCALE = TripodScale.FOOT_SCALE;
     private static final float[] FOOT_X = {
             -5.136999F, -0.302282F, 6.965571F
     };
