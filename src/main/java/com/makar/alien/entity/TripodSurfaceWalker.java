@@ -696,7 +696,8 @@ public final class TripodSurfaceWalker {
                         }
 
                         double surfaceY = by + bounds.maxY;
-                        if (surfaceY - preferredY > 9.5D || preferredY - surfaceY > 8.0D) {
+                        if (surfaceY - preferredY > TripodScale.SERVER_LANDING_MAX_UP
+                                || preferredY - surfaceY > TripodScale.SERVER_LANDING_MAX_DOWN) {
                             continue;
                         }
                         double surfaceX = pos.getX() + Mth.clamp(x - pos.getX(), bounds.minX, bounds.maxX);
@@ -704,7 +705,7 @@ public final class TripodSurfaceWalker {
                         double offX = surfaceX - x;
                         double offZ = surfaceZ - z;
                         double horizontalSqr = offX * offX + offZ * offZ;
-                        if (horizontalSqr > 1.05D) {
+                        if (horizontalSqr > TripodScale.SERVER_LANDING_SEARCH_RADIUS_SQR) {
                             continue;
                         }
 
