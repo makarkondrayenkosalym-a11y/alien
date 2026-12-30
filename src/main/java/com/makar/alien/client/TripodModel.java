@@ -947,7 +947,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     }
 
     private void updatePlantedFoot(TripodEntity entity, SurfaceCache cache, int index,
-                                   float step, float stanceEnd, float walk) {
+                                   float step, float stanceEnd, float walk, float swingProgress) {
         float localYaw = (180.0F - this.renderYaw) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(localYaw);
         float sin = Mth.sin(localYaw);
@@ -1747,7 +1747,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             // The ankle counters both moving joints and keeps the foot pad close to horizontal.
             feet[i].xRot = baseFootX[i] - (hipSwing + kneeFlex) * 0.94F;
             feet[i].zRot = baseFootZ[i] - LEG_SIDE_SIGN[i] * kneeSide * 0.70F;
-            updatePlantedFoot(entity, contacts, i, step, stanceEnd, walk);
+            updatePlantedFoot(entity, contacts, i, step, stanceEnd, walk, swingProgress);
         }
     }
 }
