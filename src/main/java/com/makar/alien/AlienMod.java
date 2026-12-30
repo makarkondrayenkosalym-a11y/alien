@@ -1,6 +1,7 @@
 package com.makar.alien;
 
 import com.makar.alien.entity.TripodEntity;
+import com.makar.alien.entity.TripodScale;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.SpawnPlacements;
@@ -45,10 +46,10 @@ public final class AlienMod {
                 SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, name)));
     }
 
-    // 60-block tower with a wider collision core for the colossal three-leg chassis.
+    // The entity bounds track the 81-block rendered tower; the walker separately checks its central service core.
     public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
             () -> EntityType.Builder.<TripodEntity>of(TripodEntity::new, MobCategory.MISC)
-                    .sized(24.0F, 72.0F)
+                    .sized(TripodScale.ENTITY_WIDTH, TripodScale.ENTITY_HEIGHT)
                     .clientTrackingRange(32)
                     .updateInterval(2)
                     .build("tripod"));
