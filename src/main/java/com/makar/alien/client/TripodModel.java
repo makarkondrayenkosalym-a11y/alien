@@ -1244,6 +1244,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             // This preserves the exact segment lengths instead of distorting the final chain.
         }
 
+        // FABRIK is length-preserving, but a nearly straight chain can still converge
+        // to the mirrored planar solution after crossing its singularity. Reflect the
+        // complete solved chain across the reach axis when the knee ended on the opposite
+        // side of the authored pole. Reflection is an isometry: every segment length and
+        // the ankle target remain unchanged, unlike a post-solve positional projection.
+        if (points[1].dot(bendDirection) < -0.001F) {
+            reflectJointAcrossReachAxis(points[1], targetDirection, bendDirection);
+            reflectJointAcrossReachAxis(points[2], targetDirection, bendDirection);
+        }
+
         Vector3f desiredFirstLink = new Vector3f(points[1]).sub(points[0]);
         Vector3f desiredSecondLink = new Vector3f(points[2]).sub(points[1]);
         Vector3f desiredThirdLink = new Vector3f(points[3]).sub(points[2]);
@@ -1303,6 +1313,17 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         feet[index].z = baseFootPosZ[index];
     }
 
+
+    /**
+     * Mirror a joint through the hip-to-ankle reach axis inside the selected pole plane.
+     * This preserves its distance from the axis and therefore all link lengths.
+     */
+    private static void reflectJointAcrossReachAxis(Vector3f point,
+                                                     Vector3f reachAxis,
+                                                     Vector3f pole) {
+        float poleDistance = point.dot(pole);
+        point.fma(-2.0F * poleDistance, pole);
+    }
 
     private static void applyPartRotation(ModelPart part, Quaternionf rotation) {
         Vector3f euler = rotation.getEulerAnglesZYX(new Vector3f());
