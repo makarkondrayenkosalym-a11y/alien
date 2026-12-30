@@ -1327,11 +1327,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         assembly.x = supportLeanX * Mth.lerp(fastBlend, 6.40F, 7.47F) * MOTION_SCALE * walk;
         // A larger vertical load transfer makes the tower settle over its planted legs.
         assembly.y = ROOT_Y + idle * 0.07F * MOTION_SCALE
-                + liftBob * Mth.lerp(fastBlend, 1.05F, 1.30F) * MOTION_SCALE * walk
-                - footfallImpact * Mth.lerp(fastBlend, 7.25F, 8.50F) * MOTION_SCALE * walk
+                 + liftBob * Mth.lerp(fastBlend, 1.18F, 1.48F) * MOTION_SCALE * walk
+                - footfallImpact * Mth.lerp(fastBlend, 8.40F, 10.20F) * MOTION_SCALE * walk
                 - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.40F * MOTION_SCALE;
         // Fore/aft recoil is tied to actual landings, not a constant hovering oscillation.
-        assembly.z = (strideRock * 0.90F - footfallImpact * 1.45F) * MOTION_SCALE * walk;
+        assembly.z = (strideRock * 1.05F - footfallImpact * 1.85F) * MOTION_SCALE * walk;
         assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.060F, 0.078F) * walk
                 + Mth.clamp(-supportLeanZ * 0.004F, -0.018F, 0.018F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
@@ -1344,15 +1344,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // The sensor scans independently and counteracts a fraction of the body's pitch.
         // The sensor has a longer mechanical travel than a humanoid head and visibly
         // follows the independent look controller while the chassis keeps its course.
-        sensor.xRot = baseSensorX + headPitch * 0.0036F - assembly.xRot * 0.48F
+        sensor.xRot = baseSensorX + headPitch * 0.0050F - assembly.xRot * 0.56F
                 + footfallImpact * 0.012F
-                + Mth.sin(ageInTicks * 0.012F) * (walk > 0.05F ? 0.050F : 0.095F)
-                + Mth.sin(ageInTicks * 0.031F) * (walk > 0.05F ? 0.009F : 0.016F);
-        sensor.yRot = baseSensorY + netHeadYaw * 0.0040F
-                + Mth.sin(ageInTicks * 0.009F) * 0.075F
-                + Mth.sin(ageInTicks * 0.023F) * 0.014F;
+                + Mth.sin(ageInTicks * 0.010F) * (walk > 0.05F ? 0.064F : 0.125F)
+                + Mth.sin(ageInTicks * 0.027F) * (walk > 0.05F ? 0.014F : 0.022F);
+        + sensor.yRot = baseSensorY + netHeadYaw * 0.0058F
+                + Mth.sin(ageInTicks * 0.007F) * 0.105F
+                + Mth.sin(ageInTicks * 0.019F) * 0.020F;
         sensor.zRot = baseSensorZ - assembly.zRot * 0.55F;
-        float sensorServo = Mth.sin(ageInTicks * 0.018F) * (walk > 0.05F ? 0.024F : 0.038F);
+        float sensorServo = Mth.sin(ageInTicks * 0.015F) * (walk > 0.05F ? 0.032F : 0.052F);
         leftSide.zRot = baseLeftZ + sensorServo + footfallImpact * 0.012F;
         rightSide.zRot = baseRightZ - sensorServo - footfallImpact * 0.012F;
 
@@ -1397,7 +1397,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float climbBlend = smoothStep((terrainDelta - 0.30F) / 5.7F);
             // Tree and raised-branch contacts fold the leg at the hip and knee instead of
             // stretching a single lower segment into a visibly detached foot.
-            float hipClimb = climbBlend * 0.42F;
+            float hipClimb = climbBlend * 0.50F;
             float hipSwing = stride * Mth.lerp(fastBlend, 0.82F, 0.98F) * walk
                     + idleProbe * 0.45F - hipClimb;
             legs[i].xRot = baseLegX[i] + hipSwing;
@@ -1405,7 +1405,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             legs[i].zRot = baseLegZ[i] + LEG_SIDE_SIGN[i] * (0.022F + (1.0F - support) * 0.020F);
 
             float terrainFlex = Mth.clamp(terrainDelta * 0.020F, -0.10F, 0.13F) * contactWeight;
-            float kneeFlex = walk * (lift * Mth.lerp(fastBlend, 1.02F, 1.18F) + touchdown * 0.16F)
+            float kneeFlex = walk * (lift * Mth.lerp(fastBlend, 1.12F, 1.30F) + touchdown * 0.20F)
                     + terrainFlex + climbBlend * 0.82F + idleProbe * 0.25F;
             float kneeSide = walk * lift * 0.060F + terrainDelta * 0.006F * contactWeight;
 
