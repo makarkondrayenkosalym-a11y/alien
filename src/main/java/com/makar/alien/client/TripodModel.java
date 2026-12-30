@@ -1140,15 +1140,38 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         Vector3f targetDirection = new Vector3f(ankleTargetLeg).normalize();
         Vector3f fixedTarget = new Vector3f(targetDirection).mul(clampedDistance);
 
-        // Choose a stable bend plane facing away from the chassis. FABRIK then solves
-        // all three links without stretching them, keeping both knees visibly articulated.
-        Vector3f bendDirection = new Vector3f(LEG_SIDE_SIGN[index], 0.0F, 0.0F);
-        bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
-        if (bendDirection.length() < 0.01F) {
-            bendDirection.set(0.0F, 0.0F, 1.0F);
+        // Derive the pole from the authored first-knee offset. A fixed world/local X
+        // guess is not valid for all three differently rotated limbs (bone6 in particular).
+        // Using the original joint offset preserves each leg's natural outward bend plane.
+        Vector3f bendDirection = new Vector3f(firstLink)
+                .fma(-firstLink.dot(targetDirection), targetDirection);
+        if (bendDirection.lengthSquared() < 0.0001F) {
+            bendDirection.set(secondLink)
+                    .fma(-secondLink.dot(targetDirection), targetDirection);
+        }
+        if (bendDirection.lengthSquared() < 0.0001F) {
+            // Choose the cardinal axis least parallel to the target, then project it
+            // onto the plane normal to the reach direction. This cannot collapse to zero.
+            float ax = Math.abs(targetDirection.x);
+            float ay = Math.abs(targetDirection.y);
+            float az = Math.abs(targetDirection.z);
+            if (ax <= ay && ax <= az) {
+                bendDirection.set(1.0F, 0.0F, 0.0F);
+            } else if (ay <= az) {
+                bendDirection.set(0.0F, 1.0F, 0.0F);
+            } else {
+                bendDirection.set(0.0F, 0.0F, 1.0F);
+            }
             bendDirection.fma(-bendDirection.dot(targetDirection), targetDirection);
         }
         bendDirection.normalize();
+        if (Math.abs(LEG_SIDE_SIGN[index]) > 0.01F) {
+            Vector3f outward = new Vector3f(LEG_SIDE_SIGN[index], 0.0F, 0.0F)
+                    .fma(-LEG_SIDE_SIGN[index] * targetDirection.x, targetDirection);
+            if (outward.lengthSquared() > 0.0001F) {
+                bendDirection.lerp(outward.normalize(), 0.18F).normalize();
+            }
+        }
 
         Vector3f[] points = new Vector3f[]{
                 new Vector3f(),
@@ -1214,6 +1237,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             direction.set(fixedTarget).sub(points[2]);
             if (direction.length() < 0.0001F) direction.set(towardTarget);
             points[3].set(points[2]).fma(thirdLength, direction.normalize());
+
+            // Keep both hinges in the same authored bend plane after every FABRIK pass.
+            // Without a pole constraint, a long near-straight leg can roll through the reach
+            // axis and solve on the opposite side, making the knee/hock appear to kick upward.
+            constrainJointToPolePlane(points[1], targetDirection, bendDirection);
+            constrainJointToPolePlane(points[2], targetDirection, bendDirection);
         }
 
         Vector3f desiredFirstLink = new Vector3f(points[1]).sub(points[0]);
@@ -1273,6 +1302,20 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         feet[index].x = baseFootPosX[index];
         feet[index].y = baseFootPosY[index];
         feet[index].z = baseFootPosZ[index];
+    }
+
+    /**
+     * Rotate an internal joint around the hip-to-ankle reach axis onto the chosen pole plane.
+     * This preserves its axial position and radius while preventing the knee from flipping
+     * through the straight-leg singularity during long planted steps.
+     */
+    private static void constrainJointToPolePlane(Vector3f point, Vector3f reachAxis, Vector3f pole) {
+        float along = point.dot(reachAxis);
+        float radiusSquared = Math.max(0.0F, point.lengthSquared() - along * along);
+        if (radiusSquared < 0.0001F) {
+            return;
+        }
+        point.set(reachAxis).mul(along).fma((float) Math.sqrt(radiusSquared), pole);
     }
 
     private static void applyPartRotation(ModelPart part, Quaternionf rotation) {
