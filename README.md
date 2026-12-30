@@ -10,6 +10,7 @@
 - Increased footfall impact reach to 17.44 blocks and strengthened the mass-transfer shockwave; the foot still damages only living targets around a confirmed landing point.
 - Extended heat-ray range to 126 blocks and enlarged its effective beam radius in proportion to the new sensor scale.
 - Replaced the renderer's ID-keyed terrain cache with weak entity keys, preventing stale pose reuse when entity IDs are recycled and allowing despawned tripod caches to be collected.
+- Fixed the raised-foot freeze when surface-route search or the direct-ground fallback fails: the walker now continues only the already-started recovery until the foot lands on its verified target (or returns to its last valid support), then freezes in the three-feet-down support window. Idle is entered from the authoritative per-leg swing state and clears the replicated swing marker, so a client cannot retain a lifted leg pose.
 - Forge 1.20.1 / 47.2.0 / Java 17. The source and CI build are checked; a live in-game animation test is still required.
 
 ## 2.9.0 — Three-dimensional stride and tower inertia
