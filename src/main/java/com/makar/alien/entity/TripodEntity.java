@@ -121,6 +121,16 @@ public final class TripodEntity extends IronGolem {
         return this.entityData.get(DATA_WALKING);
     }
 
+    /**
+     * The server owns the active swing leg. Rendering must not infer a lifted foot
+     * from a locally interpolated phase, otherwise a client can show a leg in the air
+     * after the server has already stopped the gait.
+     */
+    public boolean isWalkerSwinging(int leg) {
+        return this.entityData.get(DATA_SWING_ACTIVE)
+                && this.entityData.get(DATA_SWING_LEG) == leg;
+    }
+
     public float getWalkerGaitRate() {
         return this.entityData.get(DATA_GAIT_RATE);
     }
