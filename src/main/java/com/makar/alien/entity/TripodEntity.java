@@ -79,6 +79,8 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_SWING_PROGRESS =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_SWING_YAW =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> DATA_FOOT_ANCHOR_MASK =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<BlockPos> DATA_FOOT_0_ORIGIN =
@@ -140,6 +142,7 @@ public final class TripodEntity extends IronGolem {
         this.entityData.define(DATA_SWING_TARGET_Y, 0.0F);
         this.entityData.define(DATA_SWING_TARGET_Z, 0.0F);
         this.entityData.define(DATA_SWING_PROGRESS, 0.0F);
+        this.entityData.define(DATA_SWING_YAW, 0.0F);
         this.entityData.define(DATA_FOOT_ANCHOR_MASK, 0);
         this.entityData.define(DATA_FOOT_0_ORIGIN, BlockPos.ZERO);
         this.entityData.define(DATA_FOOT_0_X, 0.0F);
@@ -180,6 +183,11 @@ public final class TripodEntity extends IronGolem {
     public float getWalkerSwingProgress() {
         return this.entityData.get(DATA_SWING_ACTIVE)
                 ? Mth.clamp(this.entityData.get(DATA_SWING_PROGRESS), 0.0F, 1.0F) : 0.0F;
+    }
+
+    /** Heading captured when the swing begins; the foot arc does not swivel with the chassis. */
+    public float getWalkerSwingYaw() {
+        return this.entityData.get(DATA_SWING_YAW);
     }
 
     /**
@@ -278,7 +286,7 @@ public final class TripodEntity extends IronGolem {
                 origin.getZ() + this.entityData.get(DATA_SWING_TARGET_Z));
     }
 
-    void setWalkerSwing(int leg, Vec3 start, Vec3 target) {
+    void setWalkerSwing(int leg, Vec3 start, Vec3 target, float yawDegrees) {
         // Absolute doubles preserve large world coordinates; float offsets stay small and precise.
         BlockPos origin = BlockPos.containing(this.position());
         this.entityData.set(DATA_SWING_ORIGIN, origin);
@@ -288,6 +296,7 @@ public final class TripodEntity extends IronGolem {
         this.entityData.set(DATA_SWING_TARGET_X, (float) (target.x - origin.getX()));
         this.entityData.set(DATA_SWING_TARGET_Y, (float) (target.y - origin.getY()));
         this.entityData.set(DATA_SWING_TARGET_Z, (float) (target.z - origin.getZ()));
+        this.entityData.set(DATA_SWING_YAW, yawDegrees);
         this.entityData.set(DATA_SWING_PROGRESS, 0.0F);
         this.entityData.set(DATA_SWING_LEG, leg);
         this.entityData.set(DATA_SWING_ACTIVE, true);
