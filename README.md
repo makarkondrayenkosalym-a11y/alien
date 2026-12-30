@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 2.3.0
+**Version:** 2.4.0
+
+## 2.4.0 — Colossal film-scale pass
+- Enlarged the original three-leg model from 12× to 15×: approximately 60 blocks tall, with a 20×60-block registered body volume and matching culling/shadow dimensions.
+- Expanded the planted sweep from 32 to 40 blocks and the controlled recovery lift from 3.80 to 4.75 blocks; the gait cycle is slower (280 ticks) so the increased stride still reads as a deliberate heavy machine rather than a fast insect.
+- Increased the surface route's vertical tolerance and foot-contact search range to match the longer struts, without force-loading chunks or inventing unsupported landing points.
+- Strengthened body compression, delayed recoil and the sensor's slow independent search movement. Footfalls now throw a wider dust burst and deliver a stronger ground shock.
 
 ## Game setup
 - Minecraft 1.20.1
@@ -9,7 +15,7 @@
 - Spawn command: \`/summon alien:tripod\`
 - Adds the missing inventory model for the tripod spawn egg, using the vanilla spawn-egg template.
 - The entity inherits from Minecraft's \`IronGolem\` class and uses \`MobCategory.MISC\`.
-- Visual model scale: 12.0×. The rendered walker is roughly 48 blocks tall. Its registered selection bounds are 16 blocks wide × 48 blocks tall, and the render culling region is expanded around the long reaching feet.
+- Visual model scale: 15.0×. The rendered walker is roughly 60 blocks tall. Its registered selection bounds are 20 blocks wide × 60 blocks tall, and the render culling region is expanded around the long reaching feet.
 
 ## Articulated movement
 - The supplied exxxe.bbmodel contains exactly three articulated leg groups. Each receives four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an independently animated second knee joint.
@@ -32,7 +38,7 @@
 - Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
 - The contact patch clears fragile vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines) across a broad 5×5 footprint; sturdy blocks, logs, leaves, buildings and block entities remain untouched. It does not break the supporting block, logs, leaves, stone, buildings or block entities.
 - A planted foot now delivers heavy stomp damage (34 at the center, falling to 18 near the edge) and radial knockback to living entities within an 8-block radius. Each confirmed plant also sends a broad cloud/impact particle burst and clears fragile growth under its sole. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within the leg's practical strike envelope (up to 17 blocks from the support body), the next swinging leg predicts a short movement lead and targets the player's sampled ground position; the client receives the same exact start and landing point from the server.
-- The 2.3.0 gait keeps the 32-block sweep but adds a brief knee-loading pause, then a long extension and a late controlled drop. Server and client now share the exact same reach and lift curves. Server-side foot offsets are corrected to the enlarged 12× model scale, preventing the visible sole and support solver from drifting apart. The upper tower compresses and recoils more clearly on each confirmed plant.
+- The 2.3.0 gait kept a 32-block sweep, a brief knee-loading pause, a long extension and a late controlled drop. In 2.4.0 the complete rig grows to 15× (about 60 blocks tall), the stride expands to 40 blocks and the lifted sole reaches 4.75 blocks. Server foot anchors and client model offsets both use the same 15× scale. The tower now transfers more mass into each landing, settles lower and recoils with a heavier delayed response; the top sensor performs a slower, wider independent scan.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
 ## Multi-joint cinematic leg rig
@@ -40,7 +46,7 @@
 - Each leg now has a hip, primary knee, secondary knee/hock and ankle pivot; the added hock has its own bearing collar and moves as a true child joint.
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
-- Swing feet rise through a 3.20-block eased recovery arc, giving the machine a high, deliberate heavy step.
+- Swing feet rise through a 4.75-block eased recovery arc, giving the machine a high, deliberate heavy step.
 - The three-leg travelling wave remains synchronized with the server gait phase; unsupported landing points are never invented. The swing toe pauses briefly at lift-off, extends during the middle of recovery and completes its downward plant before the next support phase.
 
 ## Independent sensor tracking and heavy turning
@@ -49,7 +55,7 @@
 - Chassis yaw is limited to 1.45 degrees per tick so a colossal walker turns deliberately rather than snapping like a small mob.
 
 ## Pursuit and collision bounds
-- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination and closes to a 14.5-block body stand-off; the 32-block planted sweep lets the leading sole reach roughly 16–20 blocks ahead.
+- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination and closes to a 14.5-block body stand-off; the 40-block planted sweep lets the leading sole reach farther ahead, while player-directed strikes remain clamped to the rigid rig's practical 21.25-block envelope.
 - If the 3D surface graph temporarily cannot connect the current position to the destination, the walker attempts a slow ground-following step. Every fallback step requires a sampled collision surface, a small height change and a clear central chassis; it will not cross gaps, solid walls or unloaded chunks.
 - Entity dimensions are 16 × 48 blocks, the render culling region is expanded around the extended legs, and the renderer shadow radius is enlarged for the cinematic scale.
 

@@ -42,8 +42,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
-    // The film-scale rig is enlarged 4/3 over the previous render: approximately 48 blocks tall.
-    private static final float MODEL_SCALE = 12.0F;
+    // The colossal rig is enlarged to approximately 60 blocks tall.
+    private static final float MODEL_SCALE = 15.0F;
+    private static final float MOTION_SCALE = MODEL_SCALE / 12.0F;
     private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
     private static final float FOOT_SCALE = MODEL_SCALE / 9.0F;
     private static final float[] FOOT_LOCAL_X = {
@@ -768,7 +769,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         // Inspect every real collision box, not the union AABB. Stairs and partial blocks
         // therefore cannot offer imaginary support in empty corners of their bounding box.
-        for (int dy = -3; dy <= 11; dy++) {
+        for (int dy = -3; dy <= 14; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     BlockPos pos = new BlockPos(baseX + dx, baseY + dy, baseZ + dz);
@@ -787,7 +788,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                         }
                         double surfaceY = pos.getY() + bounds.maxY;
                         double deltaY = surfaceY - entityY;
-                        if (deltaY < -3.5D || deltaY > 10.5D) {
+                        if (deltaY < -4.0D || deltaY > 13.0D) {
                             continue;
                         }
 
@@ -846,7 +847,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         float localX = (float) Mth.clamp(cos * deltaX - sin * deltaZ, -0.65D, 0.65D);
         float localZ = (float) Mth.clamp(sin * deltaX + cos * deltaZ, -0.65D, 0.65D);
-        return new SurfaceContact((float) Mth.clamp(chosenY - entityY, -2.5F, 7.5F),
+        return new SurfaceContact((float) Mth.clamp(chosenY - entityY, -3.0F, 10.5F),
                 localX, localZ, slopeX, slopeZ, hasSurface);
     }
 
@@ -1323,13 +1324,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         // Shift the complete chassis toward the loaded tripod and roll it over that support.
         // The planted-foot IK below compensates for this transform, keeping soles on the ground.
-        assembly.x = supportLeanX * Mth.lerp(fastBlend, 6.40F, 7.47F) * walk;
+        assembly.x = supportLeanX * Mth.lerp(fastBlend, 6.40F, 7.47F) * MOTION_SCALE * walk;
         // A larger vertical load transfer makes the tower settle over its planted legs.
-        assembly.y = ROOT_Y + idle * 0.07F + liftBob * Mth.lerp(fastBlend, 1.05F, 1.30F) * walk
-                - footfallImpact * Mth.lerp(fastBlend, 5.80F, 6.80F) * walk
-                - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.40F;
+        assembly.y = ROOT_Y + idle * 0.07F * MOTION_SCALE
+                + liftBob * Mth.lerp(fastBlend, 1.05F, 1.30F) * MOTION_SCALE * walk
+                - footfallImpact * Mth.lerp(fastBlend, 7.25F, 8.50F) * MOTION_SCALE * walk
+                - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.40F * MOTION_SCALE;
         // Fore/aft recoil is tied to actual landings, not a constant hovering oscillation.
-        assembly.z = (strideRock * 0.72F - footfallImpact * 1.10F) * walk;
+        assembly.z = (strideRock * 0.90F - footfallImpact * 1.45F) * MOTION_SCALE * walk;
         assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.060F, 0.078F) * walk
                 + Mth.clamp(-supportLeanZ * 0.004F, -0.018F, 0.018F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
@@ -1344,12 +1346,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // follows the independent look controller while the chassis keeps its course.
         sensor.xRot = baseSensorX + headPitch * 0.0036F - assembly.xRot * 0.48F
                 + footfallImpact * 0.012F
-                + Mth.sin(ageInTicks * 0.021F) * (walk > 0.05F ? 0.035F : 0.06F);
+                + Mth.sin(ageInTicks * 0.012F) * (walk > 0.05F ? 0.050F : 0.095F)
+                + Mth.sin(ageInTicks * 0.031F) * (walk > 0.05F ? 0.009F : 0.016F);
         sensor.yRot = baseSensorY + netHeadYaw * 0.0040F
-                + Mth.sin(ageInTicks * 0.017F) * 0.045F;
+                + Mth.sin(ageInTicks * 0.009F) * 0.075F
+                + Mth.sin(ageInTicks * 0.023F) * 0.014F;
         sensor.zRot = baseSensorZ - assembly.zRot * 0.55F;
-        leftSide.zRot = baseLeftZ + Mth.sin(ageInTicks * 0.07F) * 0.018F;
-        rightSide.zRot = baseRightZ - Mth.sin(ageInTicks * 0.07F) * 0.018F;
+        float sensorServo = Mth.sin(ageInTicks * 0.018F) * (walk > 0.05F ? 0.024F : 0.038F);
+        leftSide.zRot = baseLeftZ + sensorServo + footfallImpact * 0.012F;
+        rightSide.zRot = baseRightZ - sensorServo - footfallImpact * 0.012F;
 
         for (int i = 0; i < legs.length; i++) {
             if (!TripodSurfaceWalker.isLegActive(i)) {

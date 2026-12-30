@@ -28,7 +28,7 @@ public final class TripodSurfaceWalker {
     public static final int LEG_COUNT = 3;
 
     // Match the enlarged 12x source model so server supports and rendered soles share coordinates.
-    private static final float FOOT_SCALE = 12.0F / 9.0F;
+    private static final float FOOT_SCALE = 15.0F / 9.0F;
     private static final float[] FOOT_X = {
             -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
     };
@@ -44,8 +44,8 @@ public final class TripodSurfaceWalker {
     // The 22% swing windows are separated by 120-degree phase offsets.
     public static final float STANCE_FRACTION = 0.78F;
     // A 32-block sweep lets the leading sole reach roughly 16-20 blocks ahead.
-    public static final float STRIDE_LENGTH = 32.0F;
-    public static final float STEP_LIFT = 3.80F;
+    public static final float STRIDE_LENGTH = 40.0F;
+    public static final float STEP_LIFT = 4.75F;
 
     /**
      * The toe pauses briefly at lift-off while the knee folds, then extends forward.
@@ -68,14 +68,14 @@ public final class TripodSurfaceWalker {
         return index >= 0 && index < LEG_COUNT;
     }
     // Long cycle: the colossal machine takes slow, loaded steps instead of insect-like shuffles.
-    public static final float GAIT_RATE = Mth.TWO_PI / 250.0F;
+    public static final float GAIT_RATE = Mth.TWO_PI / 280.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.80F;
     private static final float MAX_GAIT_MULTIPLIER = 1.18F;
-    private static final double MAX_STEP_UP = 9.0D;
-    private static final double MAX_STEP_DOWN = 8.0D;
+    private static final double MAX_STEP_UP = 11.0D;
+    private static final double MAX_STEP_DOWN = 10.0D;
     private static final int MAX_SEARCH_NODES = 1800;
-    private static final int SURFACE_SCAN_UP = 11;
-    private static final int SURFACE_SCAN_DOWN = 8;
+    private static final int SURFACE_SCAN_UP = 14;
+    private static final int SURFACE_SCAN_DOWN = 10;
 
     private final TripodEntity entity;
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
@@ -603,14 +603,14 @@ public final class TripodSurfaceWalker {
      * final point still has to resolve to a loaded collision surface.
      */
     private Vec3 findPlayerStompLanding(Vec3 supportBody) {
-        Player target = entity.level().getNearestPlayer(entity, 22.0D);
+        Player target = entity.level().getNearestPlayer(entity, 26.0D);
         if (target == null || !target.isAlive() || target.isSpectator()) {
             return null;
         }
 
         // Do not order a leg beyond its practical extended pose. The 32-block cycle remains
         // the ordinary stride, while a player-directed stomp stays inside the rigid rig's reach.
-        final double maximumStrikeReach = 17.0D;
+        final double maximumStrikeReach = 21.25D;
         double dx = target.getX() - supportBody.x;
         double dz = target.getZ() - supportBody.z;
         double targetDistance = Math.sqrt(dx * dx + dz * dz);

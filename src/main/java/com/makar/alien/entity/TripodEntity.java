@@ -65,7 +65,7 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_SWING_TARGET_Z =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
-    private static final float DEFAULT_GAIT_RATE = 0.0251327F;
+    private static final float DEFAULT_GAIT_RATE = 0.02243995F;
     private int hornCooldown = 20 * 18;
     private int stepCounter;
     private final TripodSurfaceWalker surfaceWalker = new TripodSurfaceWalker(this);
@@ -73,8 +73,8 @@ public final class TripodEntity extends IronGolem {
     public TripodEntity(EntityType<? extends IronGolem> type, Level level) {
         super(type, level);
         this.xpReward = 48;
-        // A 48-block tower with a multi-jointed, long-reaching three-leg chassis.
-        this.setMaxUpStep(1.5F);
+        // A 60-block tower with a wide, multi-jointed three-leg chassis.
+        this.setMaxUpStep(2.0F);
     }
 
     @Override
@@ -178,13 +178,13 @@ public final class TripodEntity extends IronGolem {
     @Override
     protected float getStandingEyeHeight(Pose pose, EntityDimensions dimensions) {
         // The entity's collision chassis is compact, but its visible sensor sits high on the tower.
-        return 40.0F;
+        return 50.0F;
     }
 
     @Override
     public AABB getBoundingBoxForCulling() {
         // The reaching legs extend well beyond the central body hitbox.
-        return super.getBoundingBoxForCulling().inflate(16.0D, 2.0D, 16.0D);
+        return super.getBoundingBoxForCulling().inflate(20.0D, 3.0D, 20.0D);
     }
 
     @Override
@@ -278,12 +278,12 @@ public final class TripodEntity extends IronGolem {
         // Broadcast a broad ground-hugging dust burst as the giant foot transfers its load.
         if (this.level() instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(ParticleTypes.CLOUD, impactCenter.x, impactCenter.y + 0.10D,
-                    impactCenter.z, 42, 2.6D, 0.12D, 2.6D, 0.035D);
+                    impactCenter.z, 72, 3.8D, 0.14D, 3.8D, 0.045D);
             serverLevel.sendParticles(ParticleTypes.POOF, impactCenter.x, impactCenter.y + 0.12D,
-                    impactCenter.z, 18, 1.15D, 0.18D, 1.15D, 0.018D);
+                    impactCenter.z, 30, 1.65D, 0.22D, 1.65D, 0.024D);
         }
-        final double impactRadius = 8.0D;
-        final double impactHeight = 3.8D;
+        final double impactRadius = 9.5D;
+        final double impactHeight = 4.5D;
         AABB affectedArea = new AABB(
                 impactCenter.x - impactRadius, impactCenter.y - impactHeight, impactCenter.z - impactRadius,
                 impactCenter.x + impactRadius, impactCenter.y + impactHeight, impactCenter.z + impactRadius);
@@ -308,10 +308,10 @@ public final class TripodEntity extends IronGolem {
             double distance = Math.sqrt(distanceSqr);
             // A planted leg is a true physical attack, not just a cosmetic push.
             // The damage falls off toward the edge of the contact shockwave.
-            float stompDamage = (float) (34.0D - 16.0D * (distance / impactRadius));
+            float stompDamage = (float) (38.0D - 18.0D * (distance / impactRadius));
             nearby.hurt(this.damageSources().mobAttack(this), stompDamage);
 
-            double strength = (1.0D - distance / impactRadius) * 1.12D;
+            double strength = (1.0D - distance / impactRadius) * 1.28D;
             if (nearby.isPushable()) {
                 nearby.push(dx / distance * strength, 0.24D * strength, dz / distance * strength);
             }
@@ -335,10 +335,10 @@ public final class TripodEntity extends IronGolem {
 
     @Override
     protected void playStepSound(BlockPos pos, BlockState state) {
-        this.playSound(AlienMod.TRIPOD_STEP.get(), 6.5F,
+        this.playSound(AlienMod.TRIPOD_STEP.get(), 7.8F,
                 0.74F + this.random.nextFloat() * 0.045F);
         if ((this.stepCounter++ & 1) == 0) {
-            this.playSound(AlienMod.TRIPOD_SERVO.get(), 1.20F,
+            this.playSound(AlienMod.TRIPOD_SERVO.get(), 1.55F,
                     0.72F + this.random.nextFloat() * 0.06F);
         }
     }

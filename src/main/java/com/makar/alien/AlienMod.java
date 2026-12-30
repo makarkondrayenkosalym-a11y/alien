@@ -43,10 +43,10 @@ public final class AlienMod {
                 SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, name)));
     }
 
-    // 48-block tower with a central selection volume scaled to the giant chassis.
+    // 60-block tower with a wider collision core for the colossal three-leg chassis.
     public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
             () -> EntityType.Builder.<TripodEntity>of(TripodEntity::new, MobCategory.MISC)
-                    .sized(16.0F, 48.0F)
+                    .sized(20.0F, 60.0F)
                     .clientTrackingRange(32)
                     .updateInterval(2)
                     .build("tripod"));
