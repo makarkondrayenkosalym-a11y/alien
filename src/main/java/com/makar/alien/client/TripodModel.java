@@ -42,7 +42,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
-    // The colossal rig is enlarged to approximately 60 blocks tall.
+    // The colossal rig is enlarged to approximately 72 blocks tall.
     private static final float MODEL_SCALE = 18.0F;
     private static final float MOTION_SCALE = MODEL_SCALE / 12.0F;
     private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
