@@ -47,11 +47,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     // The 20.25x source model renders at approximately 81 blocks tall.
     private static final float MODEL_SCALE = TripodScale.MODEL_SCALE;
     private static final float MOTION_SCALE = MODEL_SCALE / 12.0F;
-    // Calibrated against the three rotated Blockbench leg-beam endpoints. The previous
-    // -259.10 offset lifted the hips about 14.7 blocks beyond the legs' full IK reach,
-    // so the solver had to clamp planted feet short of the ground. This root places
-    // the three sole endpoints around the entity's ground plane (within about half a block).
-    private static final float ROOT_Y = -154.40F * (MODEL_SCALE / 9.0F);
+    // Preserve the full approximately 81-block silhouette. Foot reach is solved from
+    // the complete authored toe assembly below; the rig root itself stays at its original
+    // calibrated position instead of moving the whole machine down.
+    private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
     private static final float FOOT_SCALE = TripodScale.FOOT_SCALE;
     private static final float[] FOOT_LOCAL_X = {
             -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
@@ -59,6 +58,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private static final float[] FOOT_LOCAL_Z = {
             -2.834F * FOOT_SCALE, 0.273F * FOOT_SCALE, -2.834F * FOOT_SCALE
     };
+
+    // Complete ankle-to-sole vectors measured from the bundled, rotated Blockbench
+    // toe assemblies (model units; bone10, bone6, bone11 order). The original solver
+    // treated the final 20% beam section as the whole foot, but the authored toe geometry
+    // continues roughly 29 blocks beyond the ankle. That shortened the IK chain so much
+    // that a grounded contact could be mathematically unreachable.
+    private static final float[] LOWER_FOOT_X = {20.01F, -20.25F, 16.68F};
+    private static final float[] LOWER_FOOT_Y = {458.71F, 458.00F, 469.47F};
+    private static final float[] LOWER_FOOT_Z = {-20.25F, 20.49F, -20.25F};
 
     // Exact names of the three leg groups in the uploaded Blockbench model.
     private static final String[] LEG_NAMES = {"bone10", "bone6", "bone11"};
@@ -1104,13 +1112,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             return;
         }
 
-        // The final 30% of the strut runs from the ankle pivot to the contact pad.
-        // Its direction follows the sampled ground normal so the pad lands flush.
-        float lowerLength = thirdLength * (0.30F / 0.20F);
+        // The toe is a long authored structure beyond the ankle. Use its complete
+        // measured rest vector instead of approximating it with only the final beam slice.
+        // Add the sampled ground slope across the toe's vertical span, then convert from
+        // assembly space into the support frame used by the leg IK.
         float localSlopeX = cos * worldSlopeX - sin * worldSlopeZ;
         float localSlopeZ = sin * worldSlopeX + cos * worldSlopeZ;
-        Vector3f lowerLink = new Vector3f(localSlopeX, 1.0F, localSlopeZ)
-                .normalize().mul(lowerLength);
+        Vector3f lowerLink = new Vector3f(
+                LOWER_FOOT_X[index] + localSlopeX * LOWER_FOOT_Y[index],
+                LOWER_FOOT_Y[index],
+                LOWER_FOOT_Z[index] + localSlopeZ * LOWER_FOOT_Y[index]);
         inverseAssemblyRotation.transform(lowerLink);
         Vector3f ankleTargetAssembly = new Vector3f(targetFromHip).sub(lowerLink);
 
