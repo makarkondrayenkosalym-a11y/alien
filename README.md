@@ -1,6 +1,11 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.0.0
+**Version:** 3.0.1
+
+## 3.0.1 — Server-authoritative leg animation and continuous gait
+- The client now renders a lifted leg only when the server's synchronized active-leg marker says that exact leg is swinging. A locally interpolated gait phase can no longer leave the wrong foot visibly raised after the server has landed it or stopped.
+- The support-line and individual-leg pose use that same authoritative marker, so idle is rendered as three grounded legs instead of three locally predicted phase states.
+- Adjusted the travelling wave to a 72% planted / 28% recovery split. With the three leg phases 120 degrees apart, the recovery windows cannot overlap; the all-three-feet-down transfer gap is shortened from 34% to 16% of the cycle, making the march more continuous without sacrificing the two-foot minimum support.
 
 ## 3.0.0 — 81-block colossal scale, heavier stride and stability
 - Enlarged the original Blockbench rig from 18× to 20.25×: approximately 81 blocks tall, with matching 27×81-block entity bounds, a taller sensor origin and a larger render shadow/culling envelope.
@@ -133,4 +138,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.1\`.
