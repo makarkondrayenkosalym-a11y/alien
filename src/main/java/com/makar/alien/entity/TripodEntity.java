@@ -308,9 +308,9 @@ public final class TripodEntity extends IronGolem {
         // Broadcast a broad ground-hugging dust burst as the giant foot transfers its load.
         if (this.level() instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(ParticleTypes.CLOUD, impactCenter.x, impactCenter.y + 0.10D,
-                    impactCenter.z, 72, 3.8D, 0.14D, 3.8D, 0.045D);
+                    impactCenter.z, 96, 4.6D, 0.16D, 4.6D, 0.052D);
             serverLevel.sendParticles(ParticleTypes.POOF, impactCenter.x, impactCenter.y + 0.12D,
-                    impactCenter.z, 30, 1.65D, 0.22D, 1.65D, 0.024D);
+                    impactCenter.z, 42, 2.05D, 0.26D, 2.05D, 0.028D);
         }
         final double impactRadius = TripodScale.SHOCKWAVE_RADIUS;
         final double impactHeight = TripodScale.SHOCKWAVE_HEIGHT;
@@ -472,7 +472,7 @@ public final class TripodEntity extends IronGolem {
     }
 
     private Vec3 getHeatRayOrigin() {
-        // The entity's eye height is aligned with the elevated head/sensor of the 72-block rig.
+        // The entity's eye height is aligned with the elevated head/sensor of the 81-block rig.
         return this.getEyePosition().add(0.0D, -0.75D, 0.0D);
     }
 
