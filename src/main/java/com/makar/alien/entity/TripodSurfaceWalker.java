@@ -27,13 +27,14 @@ import java.util.PriorityQueue;
 public final class TripodSurfaceWalker {
     public static final int LEG_COUNT = 3;
 
-    // Use the same geometry scale as the renderer and registered entity bounds.
+    // Source-measured distal sole centres in the Blockbench model's local frame.
+    // The client uses the same coordinates, keeping server anchors under the visible toes.
     private static final float FOOT_SCALE = TripodScale.FOOT_SCALE;
     private static final float[] FOOT_X = {
-            -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
+            -5.136999F, -0.302282F, 6.965571F
     };
     private static final float[] FOOT_Z = {
-            -2.834F * FOOT_SCALE, 0.273F * FOOT_SCALE, -2.834F * FOOT_SCALE
+            -6.377282F, 2.352622F, -6.377269F
     };
 
     // bone10 -> bone6 -> bone11; one leg moves while the other two remain planted.
