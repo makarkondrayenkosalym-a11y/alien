@@ -1250,8 +1250,27 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // side of the authored pole. Reflection is an isometry: every segment length and
         // the ankle target remain unchanged, unlike a post-solve positional projection.
         if (points[1].dot(bendDirection) < -0.001F) {
-            reflectJointAcrossReachAxis(points[1], bendDirection);
-            reflectJointAcrossReachAxis(points[2], bendDirection);
+            Vector3f reachAxisOrigin = new Vector3f();
+            rotateJointHalfTurnAroundAxis(points[1], reachAxisOrigin, targetDirection);
+            rotateJointHalfTurnAroundAxis(points[2], reachAxisOrigin, targetDirection);
+        }
+
+        // The hock is a second independent hinge. A stable knee does not guarantee
+        // that FABRIK kept the hock on the same side of the knee-to-ankle axis.
+        // Correct that mirrored hock separately with a half-turn around that axis.
+        // Because the ankle and knee lie on the axis, both link lengths stay exact.
+        Vector3f hockAxis = new Vector3f(fixedTarget).sub(points[1]);
+        if (hockAxis.lengthSquared() > 0.0001F) {
+            hockAxis.normalize();
+            Vector3f preferredHockPole = new Vector3f(bendDirection)
+                    .fma(-bendDirection.dot(hockAxis), hockAxis);
+            Vector3f solvedHockOffset = new Vector3f(points[2]).sub(points[1]);
+            solvedHockOffset.fma(-solvedHockOffset.dot(hockAxis), hockAxis);
+            if (preferredHockPole.lengthSquared() > 0.0001F
+                    && solvedHockOffset.lengthSquared() > 0.0001F
+                    && solvedHockOffset.dot(preferredHockPole) < -0.001F) {
+                rotateJointHalfTurnAroundAxis(points[2], points[1], hockAxis);
+            }
         }
 
         Vector3f desiredFirstLink = new Vector3f(points[1]).sub(points[0]);
@@ -1315,12 +1334,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
 
     /**
-     * Mirror a joint through the hip-to-ankle reach axis inside the selected pole plane.
-     * This preserves its distance from the axis and therefore all link lengths.
+     * Rotate a joint by 180 degrees around an axis through a fixed chain joint.
+     * This flips the bend side while preserving distances to every point on the axis.
      */
-    private static void reflectJointAcrossReachAxis(Vector3f point, Vector3f pole) {
-        float poleDistance = point.dot(pole);
-        point.fma(-2.0F * poleDistance, pole);
+    private static void rotateJointHalfTurnAroundAxis(Vector3f point, Vector3f axisOrigin,
+                                                       Vector3f axisDirection) {
+        Vector3f offset = new Vector3f(point).sub(axisOrigin);
+        float alongAxis = offset.dot(axisDirection);
+        Vector3f axial = new Vector3f(axisDirection).mul(alongAxis);
+        Vector3f radial = offset.sub(axial);
+        point.set(axisOrigin).add(axial).sub(radial);
     }
 
     private static void applyPartRotation(ModelPart part, Quaternionf rotation) {
