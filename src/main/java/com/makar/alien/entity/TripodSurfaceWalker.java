@@ -469,6 +469,7 @@ public final class TripodSurfaceWalker {
         boolean[] enteringSwing = new boolean[LEG_COUNT];
         boolean[] landing = new boolean[LEG_COUNT];
         float[] phaseProgress = new float[LEG_COUNT];
+        float[] supportWeights = new float[LEG_COUNT];
 
         for (int i = 0; i < LEG_COUNT; i++) {
             if (!isLegActive(i)) {
@@ -478,6 +479,7 @@ public final class TripodSurfaceWalker {
             nowSwinging[i] = sample.swinging;
             nowSupporting[i] = !sample.swinging;
             phaseProgress[i] = sample.swinging ? sample.swingProgress : sample.stanceProgress;
+            supportWeights[i] = sample.supportWeight;
             enteringSwing[i] = sample.swinging && !swinging[i];
             landing[i] = !sample.swinging && swinging[i];
         }
@@ -499,7 +501,7 @@ public final class TripodSurfaceWalker {
             }
         }
 
-        Vec3 supportBody = calculateBodyFromSupport(nowSupporting, phaseProgress);
+        Vec3 supportBody = calculateBodyFromSupport(nowSupporting, phaseProgress, supportWeights);
         if (supportBody == null) {
             supportBody = entity.position();
         }
@@ -696,6 +698,7 @@ public final class TripodSurfaceWalker {
     private Vec3 calculateBodyFromSupport() {
         boolean[] support = new boolean[LEG_COUNT];
         float[] progress = new float[LEG_COUNT];
+        float[] weights = new float[LEG_COUNT];
         for (int i = 0; i < LEG_COUNT; i++) {
             if (!isLegActive(i)) {
                 continue;
@@ -703,15 +706,19 @@ public final class TripodSurfaceWalker {
             TripodGaitController.LegSample sample = gait.sample(i);
             support[i] = !sample.swinging;
             progress[i] = sample.stanceProgress;
+            weights[i] = sample.supportWeight;
         }
-        return calculateBodyFromSupport(support, progress);
+        return calculateBodyFromSupport(support, progress, weights);
     }
 
-    private Vec3 calculateBodyFromSupport(boolean[] support, float[] progress) {
+    private Vec3 calculateBodyFromSupport(boolean[] support, float[] progress, float[] weights) {
         double sumX = 0.0D;
         double sumY = 0.0D;
         double sumZ = 0.0D;
+        double totalWeight = 0.0D;
         int count = 0;
+        Vec3 firstContact = null;
+        Vec3 secondContact = null;
 
         for (int i = 0; i < LEG_COUNT; i++) {
             if (!support[i] || footAnchors[i] == null) {
@@ -719,20 +726,51 @@ public final class TripodSurfaceWalker {
             }
 
             // During stance, the foot stays fixed in world space while the hip passes over it.
+            // As the next leg unloads, its constraint is smoothly reduced rather than treated
+            // as equally loaded with the two legs that will carry the swing.
             float strideLocalZ = -STRIDE_LENGTH * 0.5F + progress[i] * STRIDE_LENGTH;
             Vec3 offset = rotatedFootOffset(i, strideLocalZ);
-            sumX += footAnchors[i].x - offset.x;
-            sumY += footAnchors[i].y;
-            sumZ += footAnchors[i].z - offset.z;
+            double weight = Mth.clamp(weights[i], 0.18F, 1.0F);
+            sumX += (footAnchors[i].x - offset.x) * weight;
+            sumY += footAnchors[i].y * weight;
+            sumZ += (footAnchors[i].z - offset.z) * weight;
+            totalWeight += weight;
+            if (firstContact == null) {
+                firstContact = footAnchors[i];
+            } else if (secondContact == null) {
+                secondContact = footAnchors[i];
+            }
             count++;
         }
 
         // Two planted legs are the minimum support set for the cinematic tripod balance.
         // If either foot is missing, freeze rather than sliding on an unverified base.
-        if (count < 2) {
+        if (count < 2 || totalWeight <= 0.001D) {
             return null;
         }
-        return new Vec3(sumX / count, sumY / count, sumZ / count);
+
+        double bodyX = sumX / totalWeight;
+        double bodyY = sumY / totalWeight;
+        double bodyZ = sumZ / totalWeight;
+
+        // During single-leg swing, the physical support polygon collapses to the segment
+        // between the two loaded feet. Bias the chassis toward the nearest point on that line,
+        // keeping a little compliance from the exact planted-foot kinematic solution.
+        if (count == 2 && firstContact != null && secondContact != null) {
+            double lineX = secondContact.x - firstContact.x;
+            double lineZ = secondContact.z - firstContact.z;
+            double lineLengthSqr = lineX * lineX + lineZ * lineZ;
+            if (lineLengthSqr > 0.0001D) {
+                double projection = Mth.clamp(
+                        ((bodyX - firstContact.x) * lineX + (bodyZ - firstContact.z) * lineZ)
+                                / lineLengthSqr, 0.0D, 1.0D);
+                double stableX = firstContact.x + lineX * projection;
+                double stableZ = firstContact.z + lineZ * projection;
+                bodyX = Mth.lerp(0.18D, bodyX, stableX);
+                bodyZ = Mth.lerp(0.18D, bodyZ, stableZ);
+            }
+        }
+        return new Vec3(bodyX, bodyY, bodyZ);
     }
 
     private Vec3 rotatedFootOffset(int index, float strideLocalZ) {
