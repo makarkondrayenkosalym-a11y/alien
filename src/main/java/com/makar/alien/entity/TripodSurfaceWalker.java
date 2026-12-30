@@ -46,9 +46,9 @@ public final class TripodSurfaceWalker {
     // can never overlap and the machine always keeps at least two feet planted.
     public static final float STANCE_FRACTION = 0.70F;
     // Keep the airborne arc modest; tall obstacles are routed around rather than stepped onto.
-    public static final float STRIDE_LENGTH = 18.0F;
-    public static final float STEP_LIFT = 2.5F;
-    private static final float SWING_SIDE_REACH = 2.0F;
+    public static final float STRIDE_LENGTH = 24.0F;
+    public static final float STEP_LIFT = 4.2F;
+    private static final float SWING_SIDE_REACH = 2.8F;
     private static final float[] SWING_SIDE_SIGN = {-1.0F, 0.18F, 1.0F};
 
     /**
@@ -89,8 +89,8 @@ public final class TripodSurfaceWalker {
     public static boolean isLegActive(int index) {
         return index >= 0 && index < LEG_COUNT;
     }
-    // A slightly slower 300-tick cycle lets the longer, heavier stride feel deliberate.
-    public static final float GAIT_RATE = Mth.TWO_PI / 120.0F;
+    // A deliberate 160-tick cycle gives each colossal reach time to extend, plant and load.
+    public static final float GAIT_RATE = Mth.TWO_PI / 160.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.80F;
     private static final float MAX_GAIT_MULTIPLIER = 1.18F;
     private static final double MAX_STEP_UP = 2.25D;
@@ -231,11 +231,14 @@ public final class TripodSurfaceWalker {
         double desiredStep = Mth.clamp(getStrideSpeedPerTick() * 0.96D, 0.12D, 0.38D);
         Vec3 next = null;
 
-        // On ordinary ground, translate the chassis toward the actual route waypoint.
-        // The planted-foot IK remains responsible for the visible weight transfer; body
-        // travel no longer depends on the support-centroid estimate being numerically perfect.
+        // The two planted feet pull the colossal chassis forward. This is the primary
+        // flat-ground drive path; a ground-probed step is retained only as a recovery path
+        // when anchors cannot produce a clear, nonzero body displacement.
         if (Math.abs(waypoint.y - current.y) <= 1.35D) {
-            next = findGroundedStep(heading, desiredStep);
+            next = findSupportDrivenStep(current, desiredStep * 1.04D);
+            if (next == null) {
+                next = findGroundedStep(heading, desiredStep);
+            }
         }
 
         // Keep the original support-driven solver for genuine vertical surface transitions
@@ -395,8 +398,11 @@ public final class TripodSurfaceWalker {
 
         // Validate the chassis step first. A failed terrain probe must not start a new
         // airborne leg cycle that then has to be awkwardly cancelled by the stop routine.
-        Vec3 next = findGroundedStep(heading,
-                Math.min(Mth.clamp(getStrideSpeedPerTick(), 0.12D, 0.34D), distance));
+        double desiredStep = Math.min(Mth.clamp(getStrideSpeedPerTick(), 0.12D, 0.34D), distance);
+        Vec3 next = findSupportDrivenStep(current, desiredStep * 1.04D);
+        if (next == null) {
+            next = findGroundedStep(heading, desiredStep);
+        }
         if (next == null) {
             entity.setNoGravity(false);
             entity.setWalkerMotion(gaitPhase, false, gaitRate);
@@ -474,6 +480,7 @@ public final class TripodSurfaceWalker {
             swingStarts[i] = footAnchors[i];
             swingTargets[i] = footAnchors[i];
             swingTargetValid[i] = false;
+            entity.setWalkerFootAnchor(i, footAnchors[i]);
         }
         initialized = true;
     }
@@ -513,6 +520,9 @@ public final class TripodSurfaceWalker {
                 } else if (swingStarts[i] != null) {
                     footAnchors[i] = swingStarts[i];
                 }
+                // Replicate the exact confirmed landing so client IK never has to guess a
+                // different support block or preserve a stale local contact point.
+                entity.setWalkerFootAnchor(i, footAnchors[i]);
                 entity.clearWalkerSwing();
                 swingTargetValid[i] = false;
             }
@@ -572,6 +582,26 @@ public final class TripodSurfaceWalker {
      * A small bounded side correction is retained for terrain alignment, but most of the
      * body's travel must come from the planted feet pulling the chassis forward.
      */
+    /**
+     * Move the chassis from the actual planted-foot support estimate. A failed support
+     * estimate or blocked candidate returns null so the caller can use the conservative
+     * collision-checked ground step instead of freezing.
+     */
+    private Vec3 findSupportDrivenStep(Vec3 current, double maxForwardStep) {
+        Vec3 supportedBody = calculateBodyFromSupport();
+        if (supportedBody == null) {
+            return null;
+        }
+        Vec3 horizontal = calculateForwardStep(current, supportedBody, maxForwardStep);
+        double moveY = Mth.clamp((supportedBody.y - current.y) * 0.22D, -0.14D, 0.18D);
+        Vec3 candidate = current.add(horizontal.x, moveY, horizontal.z);
+        if (candidate.distanceToSqr(current) <= 0.0001D
+                || !bodyClearAt(candidate.x, candidate.y, candidate.z)) {
+            return null;
+        }
+        return candidate;
+    }
+
     private Vec3 calculateForwardStep(Vec3 current, Vec3 supportedBody, double forwardLimit) {
         float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
         double forwardX = -Mth.sin(yaw);
@@ -586,9 +616,11 @@ public final class TripodSurfaceWalker {
 
         // A planted foot stays fixed while the full upper tower is pulled toward it.
         // The chassis now commits more strongly to the support-foot displacement.
-        double forwardStep = Mth.clamp(forwardDelta * 0.90D, 0.0D, forwardLimit);
-        double lateralLimit = Math.min(0.025D, forwardLimit * 0.16D);
-        double lateralStep = Mth.clamp(lateralDelta * 0.24D, -lateralLimit, lateralLimit);
+        // Follow almost all of the planted-foot displacement. The small reserve prevents
+        // the hips from outrunning the anchors while preserving a visible weight-pull.
+        double forwardStep = Mth.clamp(forwardDelta * 0.985D, 0.0D, forwardLimit);
+        double lateralLimit = Math.min(0.045D, forwardLimit * 0.20D);
+        double lateralStep = Mth.clamp(lateralDelta * 0.32D, -lateralLimit, lateralLimit);
         return new Vec3(
                 forwardX * forwardStep + rightX * lateralStep,
                 0.0D,
@@ -664,8 +696,7 @@ public final class TripodSurfaceWalker {
             return null;
         }
 
-        // Do not order a leg beyond its practical extended pose. The 56.25-block cycle remains
-        // the ordinary stride, while a player-directed stomp stays inside the rigid rig's reach.
+        // Keep the player-directed stomp inside the long articulated leg's practical reach.
         final double maximumStrikeReach = TripodScale.MAX_STOMP_REACH;
         double dx = target.getX() - supportBody.x;
         double dz = target.getZ() - supportBody.z;
