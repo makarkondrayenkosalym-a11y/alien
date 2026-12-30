@@ -655,6 +655,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private float lastTurnSampleAge;
         private float lastTurnSampleYaw;
         private float turnVelocity;
+        private float supportCenterX;
+        private float supportCenterZ;
+        private boolean supportCenterInitialized;
         private boolean turnInitialized;
         private boolean initialized;
     }
@@ -1315,8 +1318,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 step += Mth.TWO_PI;
             }
             if (!entity.isWalkerSwinging(i)) {
-                float footX = FOOT_LOCAL_X[i];
-                float footZ = FOOT_LOCAL_Z[i];
+                // Use the sampled collision contact, not the nominal bone position. A toe
+                // that settles on a stair edge or uneven terrain becomes the actual support
+                // point for both the chassis lean and the fitted ground plane.
+                float footX = FOOT_LOCAL_X[i] + contacts.localOffsetX[i];
+                float footZ = FOOT_LOCAL_Z[i] + contacts.localOffsetZ[i];
                 float footHeight = contacts.heightDelta[i];
                 supportX += footX;
                 supportZ += footZ;
@@ -1333,12 +1339,26 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         }
 
         float measuredSupportX = supportCount > 0.0F ? supportX / supportCount : 0.0F;
-        float supportLeanZ = supportCount > 0.0F ? supportZ / supportCount : 0.0F;
-        // With only two feet carrying the chassis, exaggerate the slow transfer of mass
-        // toward their support line, then let the upper body catch up a fraction later.
-        // Lean follows the actual two-foot support centroid; a small delayed impulse adds weight,
-        // rather than the old broad oscillation that made the chassis look like it was floating.
-        float supportLeanX = measuredSupportX * 0.92F + Mth.sin(cycle * 3.0F - 0.55F) * 0.035F;
+        float measuredSupportZ = supportCount > 0.0F ? supportZ / supportCount : 0.0F;
+        // Smooth the load transfer as one pair of feet takes over from the previous pair.
+        // The centroid comes from the real collision contacts, so stairs and partial blocks
+        // move the chassis' balance point instead of only changing the leg pose.
+        if (!contacts.supportCenterInitialized) {
+            contacts.supportCenterX = measuredSupportX;
+            contacts.supportCenterZ = measuredSupportZ;
+            contacts.supportCenterInitialized = true;
+        } else {
+            float transferRate = walk > 0.05F ? 0.16F : 0.075F;
+            contacts.supportCenterX = Mth.lerp(transferRate,
+                    contacts.supportCenterX, measuredSupportX);
+            contacts.supportCenterZ = Mth.lerp(transferRate,
+                    contacts.supportCenterZ, measuredSupportZ);
+        }
+        float supportLeanX = contacts.supportCenterX * 0.92F
+                + Mth.sin(cycle * 3.0F - 0.55F) * 0.035F;
+        float supportLeanZ = contacts.supportCenterZ;
+        float tripodCenterZ = (FOOT_LOCAL_Z[0] + FOOT_LOCAL_Z[1] + FOOT_LOCAL_Z[2]) / 3.0F;
+        float supportForeAftOffset = supportLeanZ - tripodCenterZ;
         float meanSupportHeight = supportCount > 0.0F ? supportHeight / supportCount : 0.0F;
         float terrainVarianceX = supportCount > 1.0F
                 ? supportXX - supportX * supportX / supportCount : 1.0F;
@@ -1389,7 +1409,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.40F * MOTION_SCALE;
         // A planted leg punches the chassis backward; the delayed rebound catches up
         // after the impact while the next leg is already preparing to lift.
-        assembly.z = (strideRock * 1.05F - footfallImpact * 2.10F
+        float supportPitchShift = Mth.clamp(supportForeAftOffset * 0.18F, -0.75F, 0.75F);
+        assembly.z = (strideRock * 1.05F + supportPitchShift - footfallImpact * 2.10F
                 + takeoffLoad * 0.82F - landingRebound * 0.34F) * MOTION_SCALE * walk;
         assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.060F, 0.078F) * walk
                 + takeoffLoad * 0.018F * walk - footfallImpact * 0.026F * walk
