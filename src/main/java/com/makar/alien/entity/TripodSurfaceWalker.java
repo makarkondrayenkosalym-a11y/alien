@@ -45,7 +45,7 @@ public final class TripodSurfaceWalker {
     // window between legs. Since 28% is below the 33.3% phase spacing, swings
     // can never overlap and the machine always keeps at least two feet planted.
     public static final float STANCE_FRACTION = 0.70F;
-    // The forward sole reaches 28.125 blocks ahead; the recovery lift clears large obstacles.
+    // Keep the airborne arc modest; tall obstacles are routed around rather than stepped onto.
     public static final float STRIDE_LENGTH = 24.0F;
     public static final float STEP_LIFT = 4.0F;
     private static final float SWING_SIDE_REACH = 3.10F;
@@ -89,11 +89,11 @@ public final class TripodSurfaceWalker {
     public static final float GAIT_RATE = Mth.TWO_PI / 120.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.80F;
     private static final float MAX_GAIT_MULTIPLIER = 1.18F;
-    private static final double MAX_STEP_UP = 14.5D;
-    private static final double MAX_STEP_DOWN = 13.5D;
+    private static final double MAX_STEP_UP = 2.25D;
+    private static final double MAX_STEP_DOWN = 3.375D;
     private static final int MAX_SEARCH_NODES = 2000;
-    private static final int SURFACE_SCAN_UP = 18;
-    private static final int SURFACE_SCAN_DOWN = 14;
+    private static final int SURFACE_SCAN_UP = 5;
+    private static final int SURFACE_SCAN_DOWN = 6;
 
     private final TripodEntity entity;
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
