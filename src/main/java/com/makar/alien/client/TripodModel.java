@@ -1008,7 +1008,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         Vec3 worldFoot = cache.footAnchors[index];
         if (isSwing) {
-            float swing = Mth.clamp((step - stanceEnd) / (Mth.TWO_PI - stanceEnd), 0.0F, 1.0F);
+            float swing = entity.getWalkerSwingProgress();
             float reach = TripodSurfaceWalker.swingReach(swing);
             Vec3 start = cache.swingStarts[index];
             Vec3 target = cache.swingTargets[index];
@@ -1023,9 +1023,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         solveAnchoredLeg(entity, index, worldFoot,
                 cache.surfaceSlopeX[index], cache.surfaceSlopeZ[index],
-                isSwing, isSwing
-                        ? Mth.clamp((step - stanceEnd) / (Mth.TWO_PI - stanceEnd), 0.0F, 1.0F)
-                        : 0.0F);
+                isSwing, isSwing ? entity.getWalkerSwingProgress() : 0.0F);
 
         cache.lastEntityX = entityX;
         cache.lastEntityY = entityY;
@@ -1348,7 +1346,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 supportZZ += footZ * footZ;
                 supportCount += 1.0F;
             } else {
-                float swing = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
+                float swing = entity.getWalkerSwingProgress();
                 totalLift += TripodSurfaceWalker.swingLiftFactor(swing);
             }
         }
@@ -1485,8 +1483,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 touchdown = 0.0F;
                 support = 1.0F;
             } else {
-                // Match the server's folded pause, long reach, suspended hold and final drop.
-                float swing = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
+                // Use the server's exact recovery progress rather than a separately interpolated phase.
+                float swing = entity.getWalkerSwingProgress();
                 stride = -0.40F + TripodSurfaceWalker.swingReach(swing) * 0.80F;
                 lift = TripodSurfaceWalker.swingLiftFactor(swing);
                 touchdown = smoothStep((swing - 0.76F) / 0.24F);
