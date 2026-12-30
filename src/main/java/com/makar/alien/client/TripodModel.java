@@ -95,6 +95,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private final float[] baseFootPosY = new float[TripodSurfaceWalker.LEG_COUNT];
     private final float[] baseFootPosZ = new float[TripodSurfaceWalker.LEG_COUNT];
 
+    private final float baseAssemblyY;
     private final float baseSensorX;
     private final float baseSensorY;
     private final float baseSensorZ;
@@ -105,6 +106,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public TripodModel(ModelPart root) {
         this.root = root;
         this.assembly = root.getChild("bb_model");
+        this.baseAssemblyY = assembly.yRot;
         ModelPart skeleton = assembly.getChild("bone");
         this.sensor = skeleton.getChild("bone2");
         this.leftSide = skeleton.getChild("bone3");
@@ -647,6 +649,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private float walkBlend;
         private float renderGaitPhase;
         private float lastGaitAge;
+        private float lastTurnSampleAge;
+        private float lastTurnSampleYaw;
+        private float turnVelocity;
+        private boolean turnInitialized;
         private boolean initialized;
     }
 
@@ -993,11 +999,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             Vec3 start = cache.swingStarts[index];
             Vec3 target = cache.swingTargets[index];
             Vec3 blended = start.lerp(target, reach);
+            Vec3 sideArc = TripodSurfaceWalker.swingSideOffset(index, swing, entity.getYRot());
             float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.18F);
             double lift = TripodSurfaceWalker.STEP_LIFT
                     * TripodSurfaceWalker.swingLiftFactor(swing)
                     * (1.0D + (pace - 1.0D) * 0.08D);
-            worldFoot = new Vec3(blended.x, blended.y + lift, blended.z);
+            worldFoot = blended.add(sideArc).add(0.0D, lift, 0.0D);
         }
 
         solveAnchoredLeg(entity, index, worldFoot,
@@ -1206,6 +1213,32 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         part.zRot = euler.z;
     }
 
+    /**
+     * Tracks chassis yaw velocity so the visible upper tower lags behind a turn like
+     * a massive structure with inertia. The sample is render-time only; it never
+     * changes navigation, collision or the server-authoritative foot anchors.
+     */
+    private void updateTurnInertia(TripodEntity entity, SurfaceCache cache, float ageInTicks) {
+        if (!cache.turnInitialized) {
+            cache.lastTurnSampleYaw = entity.getYRot();
+            cache.lastTurnSampleAge = ageInTicks;
+            cache.turnVelocity = 0.0F;
+            cache.turnInitialized = true;
+            return;
+        }
+
+        float elapsed = Mth.clamp(ageInTicks - cache.lastTurnSampleAge, 0.0F, 1.5F);
+        if (elapsed > 0.001F) {
+            float yawDelta = Mth.wrapDegrees(entity.getYRot() - cache.lastTurnSampleYaw);
+            float measuredVelocity = Mth.clamp(yawDelta / elapsed, -3.2F, 3.2F);
+            cache.turnVelocity = Mth.lerp(0.24F, cache.turnVelocity, measuredVelocity);
+            cache.lastTurnSampleYaw = entity.getYRot();
+            cache.lastTurnSampleAge = ageInTicks;
+        } else {
+            cache.turnVelocity = Mth.lerp(0.025F, cache.turnVelocity, 0.0F);
+        }
+    }
+
     private float getRenderGaitPhase(TripodEntity entity, SurfaceCache cache, float ageInTicks) {
         float authoritativePhase = entity.getWalkerGaitPhase();
         if (!cache.gaitInitialized) {
@@ -1249,6 +1282,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float gaitSpeed = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.18F);
         float fastBlend = Mth.clamp((gaitSpeed - 0.80F) / 0.38F, 0.0F, 1.0F);
         float cycle = getRenderGaitPhase(entity, contacts, ageInTicks);
+        updateTurnInertia(entity, contacts, ageInTicks);
+        float turnLoad = Mth.clamp(contacts.turnVelocity / 2.45F, -1.0F, 1.0F);
         float idle = Mth.sin(ageInTicks * 0.035F);
         float slowSway = Mth.sin(ageInTicks * 0.018F);
 
@@ -1337,7 +1372,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         // Shift the complete chassis toward the loaded tripod and roll it over that support.
         // The planted-foot IK below compensates for this transform, keeping soles on the ground.
-        assembly.x = supportLeanX * Mth.lerp(fastBlend, 6.40F, 7.47F) * MOTION_SCALE * walk;
+        assembly.x = (supportLeanX * Mth.lerp(fastBlend, 6.40F, 7.47F)
+                - turnLoad * 1.85F) * MOTION_SCALE * walk;
         // A larger vertical load transfer makes the tower settle over its planted legs.
         assembly.y = ROOT_Y + idle * 0.07F * MOTION_SCALE
                  + liftBob * Mth.lerp(fastBlend, 1.18F, 1.48F) * MOTION_SCALE * walk
@@ -1354,11 +1390,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 + landingRebound * 0.006F * walk
                 + Mth.clamp(-supportLeanZ * 0.004F, -0.018F, 0.018F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
-                + (slowSway * 0.008F) * (1.0F - walk);
+                + (slowSway * 0.008F) * (1.0F - walk)
+                - turnLoad * 0.014F * walk;
         assembly.zRot = Mth.clamp(supportLeanX * Mth.lerp(fastBlend, 0.078F, 0.105F),
                 -Mth.lerp(fastBlend, 0.105F, 0.135F), Mth.lerp(fastBlend, 0.105F, 0.135F)) * walk
                 + Mth.clamp(terrainSlopeX * 0.075F, -0.035F, 0.035F)
-                + Mth.sin(ageInTicks * 0.013F) * 0.006F;
+                + Mth.sin(ageInTicks * 0.013F) * 0.006F
+                + turnLoad * 0.052F * walk;
+        // The entire tower counter-rotates a fraction behind the lower chassis.
+        assembly.yRot = baseAssemblyY - turnLoad * 0.034F * walk;
 
         // The sensor scans independently and counteracts a fraction of the body's pitch.
         // The sensor has a longer mechanical travel than a humanoid head and visibly
@@ -1375,7 +1415,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 + rayLoad * 0.040F + rayRecoil;
         sensor.yRot = baseSensorY + netHeadYaw * 0.0058F
                 + Mth.sin(ageInTicks * 0.007F) * 0.105F
-                + Mth.sin(ageInTicks * 0.019F) * 0.020F;
+                + Mth.sin(ageInTicks * 0.019F) * 0.020F
+                - turnLoad * 0.026F * walk;
         sensor.zRot = baseSensorZ - assembly.zRot * 0.55F - rayLoad * 0.018F;
         float sensorServo = Mth.sin(ageInTicks * 0.015F) * (walk > 0.05F ? 0.032F : 0.052F);
         leftSide.zRot = baseLeftZ + sensorServo + footfallImpact * 0.012F + rayLoad * 0.026F;
