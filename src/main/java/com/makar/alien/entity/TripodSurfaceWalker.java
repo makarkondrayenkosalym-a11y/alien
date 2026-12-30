@@ -27,7 +27,7 @@ import java.util.PriorityQueue;
 public final class TripodSurfaceWalker {
     public static final int LEG_COUNT = 3;
 
-    // Match the enlarged 15x source model so server supports and rendered soles share coordinates.
+    // Match the enlarged 18x source model so server supports and rendered soles share coordinates.
     private static final float FOOT_SCALE = 18.0F / 9.0F;
     private static final float[] FOOT_X = {
             -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
@@ -224,7 +224,7 @@ public final class TripodSurfaceWalker {
             heading = heading.normalize();
             float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
             yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
-            // A 36-block machine turns with deliberate inertia; hard turns temporarily slow the gait.
+            // A 72-block machine turns with deliberate inertia; hard turns temporarily slow the gait.
             entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -1.45F, 1.45F));
         }
 
