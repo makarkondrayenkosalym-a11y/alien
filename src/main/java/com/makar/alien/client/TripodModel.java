@@ -689,7 +689,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 if (!TripodSurfaceWalker.isLegActive(i)) {
                     continue;
                 }
-                SurfaceContact contact = findFootSurface(entity, i);
+                Vec3 serverAnchor = entity.getWalkerFootAnchor(i);
+                SurfaceContact contact = serverAnchor != null
+                        ? findFootSurfaceAt(entity, serverAnchor.x, serverAnchor.z, entity.getY())
+                        : findFootSurface(entity, i);
                 cache.targetHeightDelta[i] = contact.heightDelta;
                 cache.targetOffsetX[i] = contact.localOffsetX;
                 cache.targetOffsetZ[i] = contact.localOffsetZ;
@@ -942,8 +945,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         double projectedFootX = baseWorldX + sin * strideLocalZ;
         double projectedFootZ = baseWorldZ + cos * strideLocalZ;
 
+        boolean isSwing = entity.isWalkerSwinging(index);
+        Vec3 serverAnchor = entity.getWalkerFootAnchor(index);
         if (!cache.anchorInitialized[index]) {
-            Vec3 initial = new Vec3(
+            Vec3 initial = !isSwing && serverAnchor != null ? serverAnchor : new Vec3(
                     projectedFootX + cos * cache.localOffsetX[index] + sin * cache.localOffsetZ[index],
                     entityY + cache.heightDelta[index],
                     projectedFootZ - sin * cache.localOffsetX[index] + cos * cache.localOffsetZ[index]);
@@ -952,8 +957,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             cache.swingTargets[index] = initial;
             cache.anchorInitialized[index] = true;
         }
-
-        boolean isSwing = entity.isWalkerSwinging(index);
+        // During stance, the server's world-space contact is the source of truth. This
+        // prevents one client-side raycast mismatch from leaving an entire leg suspended.
+        if (!isSwing && serverAnchor != null) {
+            cache.footAnchors[index] = serverAnchor;
+        }
         if (isSwing && !cache.swinging[index]) {
             cache.swinging[index] = true;
             cache.swingStarts[index] = cache.footAnchors[index];
@@ -1000,7 +1008,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 }
             }
         } else if (cache.swinging[index]) {
-            cache.footAnchors[index] = cache.swingTargets[index];
+            cache.footAnchors[index] = serverAnchor != null ? serverAnchor : cache.swingTargets[index];
             cache.surfaceSlopeX[index] = cache.targetSlopeX[index];
             cache.surfaceSlopeZ[index] = cache.targetSlopeZ[index];
             cache.swinging[index] = false;
@@ -1147,7 +1155,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // lower strut can reach the landing point instead of snapping straight down.
         float swingFold = swinging
                 ? Mth.sin(Mth.PI * Mth.clamp(swingProgress, 0.0F, 1.0F)) : 0.0F;
-        float hockFold = 0.20F + swingFold * 0.34F;
+        float hockFold = 0.18F + swingFold * 0.82F;
         Vector3f middleDirection = new Vector3f(towardTarget)
                 .fma(hockFold, hockBend).normalize();
         points[2].set(points[1]).fma(secondLength, middleDirection);
