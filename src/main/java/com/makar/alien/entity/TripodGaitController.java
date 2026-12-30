@@ -124,7 +124,7 @@ public final class TripodGaitController {
             float unload = unloading ? quinticEase((stance - 0.82F) / 0.18F) : 0.0F;
             float stride = -STRIDE_LENGTH * 0.5F + stance * STRIDE_LENGTH;
             return new LegSample(unloading ? Stage.UNLOAD : Stage.SUPPORT, false,
-                    stance, 0.0F, stride, 1.0F - unload * 0.18F);
+                    stance, 0.0F, stride, 1.0F - unload * 0.78F);
         }
 
         float swing = Mth.clamp((legPhase - stanceEnd) / SWING_SPAN, 0.0F, 1.0F);
