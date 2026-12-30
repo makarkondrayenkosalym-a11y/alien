@@ -600,32 +600,46 @@ public final class TripodSurfaceWalker {
             Vec3 centre = start.lerp(target, reach)
                     .add(swingSideOffset(legIndex, t, swingYaw[legIndex]))
                     .add(0.0D, STEP_LIFT * swingLiftFactor(t), 0.0D);
-            AABB footVolume = new AABB(
-                    centre.x - 0.90D, centre.y + 0.10D, centre.z - 0.90D,
-                    centre.x + 0.90D, centre.y + 1.55D, centre.z + 0.90D);
+            // The authored lower toe strut is about 29 blocks long. Checking only a
+            // small ankle/sole cube allowed that long beam to sweep through walls and trunks.
+            // Test the slender full strut corridor plus the wider foot pad; leaves remain
+            // pass-through foliage, but solid collision shapes must stay clear.
+            AABB toeStrutVolume = new AABB(
+                    centre.x - 0.58D, centre.y + 0.02D, centre.z - 0.58D,
+                    centre.x + 0.58D, centre.y + 29.8D, centre.z + 0.58D);
+            AABB footPadVolume = new AABB(
+                    centre.x - 1.20D, centre.y + 0.02D, centre.z - 1.20D,
+                    centre.x + 1.20D, centre.y + 2.15D, centre.z + 1.20D);
 
-            int minX = Mth.floor(footVolume.minX);
-            int minY = Mth.floor(footVolume.minY);
-            int minZ = Mth.floor(footVolume.minZ);
-            int maxX = Mth.floor(footVolume.maxX);
-            int maxY = Mth.floor(footVolume.maxY);
-            int maxZ = Mth.floor(footVolume.maxZ);
-            for (BlockPos pos : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
-                if (!entity.level().hasChunkAt(pos)) {
+            if (!isCollisionVolumeClear(toeStrutVolume) || !isCollisionVolumeClear(footPadVolume)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isCollisionVolumeClear(AABB volume) {
+        int minX = Mth.floor(volume.minX);
+        int minY = Mth.floor(volume.minY);
+        int minZ = Mth.floor(volume.minZ);
+        int maxX = Mth.floor(volume.maxX);
+        int maxY = Mth.floor(volume.maxY);
+        int maxZ = Mth.floor(volume.maxZ);
+        for (BlockPos pos : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
+            if (!entity.level().hasChunkAt(pos)) {
+                return false;
+            }
+            BlockState state = entity.level().getBlockState(pos);
+            if (state.is(BlockTags.LEAVES)) {
+                continue;
+            }
+            VoxelShape shape = state.getCollisionShape(entity.level(), pos);
+            if (shape.isEmpty()) {
+                continue;
+            }
+            for (AABB local : shape.toAabbs()) {
+                if (volume.intersects(local.move(pos.getX(), pos.getY(), pos.getZ()))) {
                     return false;
-                }
-                BlockState state = entity.level().getBlockState(pos);
-                if (state.is(BlockTags.LEAVES)) {
-                    continue;
-                }
-                VoxelShape shape = state.getCollisionShape(entity.level(), pos);
-                if (shape.isEmpty()) {
-                    continue;
-                }
-                for (AABB local : shape.toAabbs()) {
-                    if (footVolume.intersects(local.move(pos.getX(), pos.getY(), pos.getZ()))) {
-                        return false;
-                    }
                 }
             }
         }
