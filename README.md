@@ -1,6 +1,13 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 2.6.0
+**Version:** 2.7.0
+
+## 2.7.0 — Heat-ray combat and destructive impacts
+- Added a long-range thermal lance fired from the elevated sensor: the tripod visibly telegraphs a 48-tick charge, then sustains the beam for 18 ticks.
+- The server traces the beam against real block collision, damages living targets caught along its 2.65-block radius, ignites them and applies three heavy damage pulses during one firing sequence.
+- Each impact pulse can scorch a bounded patch of ordinary terrain and construction blocks (logs, leaves, planks, wool, stone, brick, glass, sand and ice). Block entities, unbreakable blocks and unloaded chunks are excluded; the impact is capped at 36 destroyed blocks per pulse.
+- Close combat remains dangerous: confirmed foot plants now deliver a wider 15.5-block shockwave with heavier damage and knockback. Distant targets face the heat ray; nearby targets face the advancing feet.
+- Heat-ray state and charge progress are synchronized for future client-side sensor/weapon animation. The ray, damage and terrain changes are authoritative on the server.
 
 ## 2.6.0 — Heavier cinematic motion and sensor tracking
 - Kept the 72-block three-leg silhouette and expanded the landing response: the central tower now visibly compresses and recoils harder on confirmed foot plants instead of bobbing continuously.
@@ -49,7 +56,7 @@
 ## Foot-to-world interaction
 - Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
 - The contact patch clears fragile vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines) across a broad 5×5 footprint; sturdy blocks, logs, leaves, buildings and block entities remain untouched. It does not break the supporting block, logs, leaves, stone, buildings or block entities.
-- A planted foot now delivers heavy stomp damage (42 at the center, falling to 22 near the edge) and radial knockback to living entities within an 11.4-block radius. Each confirmed plant also sends a broad cloud/impact particle burst and clears fragile growth under its sole. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within the leg's practical strike envelope (up to 21.25 blocks from the support body), the next swinging leg predicts a short movement lead and targets the player's sampled ground position; the client receives the same exact start and landing point from the server.
+- A planted foot now delivers heavy stomp damage (52 at the center, falling to 27 near the edge) and radial knockback to living entities within a 15.5-block radius. Each confirmed plant also sends a broad cloud/impact particle burst and clears fragile growth under its sole. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within the leg's practical strike envelope (up to 21.25 blocks from the support body), the next swinging leg predicts a short movement lead and targets the player's sampled ground position; the client receives the same exact start and landing point from the server.
 - The 2.3.0 gait kept a 32-block sweep, a brief knee-loading pause, a long extension and a late controlled drop. In 2.4.0 the complete rig grows to 15× (about 60 blocks tall), the stride expands to 40 blocks and the lifted sole reaches 4.75 blocks. Server foot anchors and client model offsets both use the same 15× scale. The tower now transfers more mass into each landing, settles lower and recoils with a heavier delayed response; the top sensor performs a slower, wider independent scan.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
@@ -69,10 +76,10 @@
 ## Pursuit and collision bounds
 - The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination and closes to a 14.5-block body stand-off; the 40-block planted sweep lets the leading sole reach farther ahead, while player-directed strikes remain clamped to the rigid rig's practical 21.25-block envelope.
 - If the 3D surface graph temporarily cannot connect the current position to the destination, the walker attempts a slow ground-following step. Every fallback step requires a sampled collision surface, a small height change and a clear central chassis; it will not cross gaps, solid walls or unloaded chunks.
-- Entity dimensions are 20 × 60 blocks, the render culling region is expanded around the extended legs, and the renderer shadow radius is enlarged for the cinematic scale.
+- Entity dimensions are 24 × 72 blocks, the render culling region is expanded around the extended legs, and the renderer shadow radius is enlarged for the cinematic scale.
 
 ## Combat compatibility
-- The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
+- The custom attribute set now includes armor toughness (10.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
 - The spawn egg has an explicit `minecraft:item/template_spawn_egg` model, removing the missing-model warning for `alien:tripod_spawn_egg`.
 ## Dedicated three-leg Blockbench rig (1.7.0)
 - The new model has only three leg groups: bone10, bone6 and bone11. All three are rendered and used by locomotion; there are no decorative/hidden spare legs.
