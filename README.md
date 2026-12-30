@@ -1,13 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.0.5
+**Version:** 3.0.6
 
-## 3.0.5 — Route-driven chassis movement and adaptive footing
-- The gait runs at 120 ticks, with a 24-block planted sweep and 4-block toe lift. Each recovery follows a continuous lift-reach-plant arc.
-- On ordinary ground, the chassis advances toward the actual route waypoint using short steps validated against loaded collision surfaces. Forward travel no longer depends on the support-centroid estimate.
-- Ground probes progressively shorten near uneven edges and obstacles. If the surface graph cannot connect a route, the same validated stepper is used as a fallback.
-- The original support-driven movement remains available for genuine vertical transitions such as trunks and raised terrain.
-- Foot anchors, collision checks, terrain-aware balance and the colossal three-legged rig are retained.
+## 3.0.6 — Ground-first foot contacts and adaptive footing
+- Fixed the foot-surface selection that could prefer elevated logs or leaves over the ground beneath them. Ground contacts now win whenever they are available; branches are only a fallback when no ground contact exists.
+- Capped client and server foot-contact height changes so ordinary walking cannot select a surface many blocks overhead. The route graph now uses matching conservative step-up / drop limits.
+- On ordinary ground, the chassis advances toward the actual route waypoint using short collision-checked steps. Ground probes shorten near uneven edges and obstacles; the same stepper remains the fallback when route search fails.
+- Retained the 120-tick gait, world-space anchors, IK, terrain-aware balance and colossal three-legged rig.
 - Forge 1.20.1 / 47.2.0 / Java 17. CI build and live-game animation testing are required.
 
 ## Three-leg surface gait (current 3.0.x rig)
@@ -35,4 +34,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.5\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.6\`.
