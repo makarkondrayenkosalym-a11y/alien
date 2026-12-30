@@ -195,8 +195,12 @@ public final class TripodSurfaceWalker {
             if (tryDirectGroundFallback()) {
                 return;
             }
-            entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false);
+
+            // Do not freeze the gait in the middle of recovery when route search fails.
+            // Advance only the already-started step until the three-foot support window;
+            // tickStopping keeps the two planted supports under the body and lands the
+            // lifted foot on its verified target (or returns it to its last valid support).
+            tickStopping();
             return;
         }
 
