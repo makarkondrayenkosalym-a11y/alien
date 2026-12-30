@@ -67,6 +67,8 @@ public final class TripodSurfaceWalker {
     private final Vec3[] footAnchors = new Vec3[LEG_COUNT];
     private final Vec3[] swingStarts = new Vec3[LEG_COUNT];
     private final Vec3[] swingTargets = new Vec3[LEG_COUNT];
+    private final boolean[] footAnchorValid = new boolean[LEG_COUNT];
+    private final boolean[] swingStartValid = new boolean[LEG_COUNT];
     private final boolean[] swinging = new boolean[LEG_COUNT];
     private final boolean[] swingTargetValid = new boolean[LEG_COUNT];
     private final float[] swingYaw = new float[LEG_COUNT];
@@ -440,8 +442,11 @@ public final class TripodSurfaceWalker {
                 footAnchors[i] = null;
                 swingStarts[i] = null;
                 swingTargets[i] = null;
+                footAnchorValid[i] = false;
+                swingStartValid[i] = false;
                 swinging[i] = false;
                 swingTargetValid[i] = false;
+                entity.clearWalkerFootAnchor(i);
                 continue;
             }
             float phase = PHASE[i] % Mth.TWO_PI;
@@ -452,13 +457,20 @@ public final class TripodSurfaceWalker {
             double x = baseX + offset.x;
             double z = baseZ + offset.z;
             footAnchors[i] = sampleLandingSurface(x, z, baseY);
-            if (footAnchors[i] == null) {
-                footAnchors[i] = new Vec3(x, baseY, z);
+            footAnchorValid[i] = footAnchors[i] != null;
+            swingStartValid[i] = footAnchorValid[i];
+            if (footAnchorValid[i]) {
+                swingStarts[i] = footAnchors[i];
+                swingTargets[i] = footAnchors[i];
+                entity.setWalkerFootAnchor(i, footAnchors[i]);
+            } else {
+                // Neutral pose seed only: it is not a real support point or network anchor.
+                footAnchors[i] = null;
+                swingStarts[i] = new Vec3(x, baseY, z);
+                swingTargets[i] = null;
+                entity.clearWalkerFootAnchor(i);
             }
-            swingStarts[i] = footAnchors[i];
-            swingTargets[i] = footAnchors[i];
             swingTargetValid[i] = false;
-            entity.setWalkerFootAnchor(i, footAnchors[i]);
         }
         initialized = true;
     }
@@ -490,13 +502,21 @@ public final class TripodSurfaceWalker {
             if (isLegActive(i) && landing[i]) {
                 if (swingTargetValid[i] && swingTargets[i] != null) {
                     footAnchors[i] = swingTargets[i];
+                    footAnchorValid[i] = true;
+                    entity.setWalkerFootAnchor(i, footAnchors[i]);
                     entity.onFootPlant(footAnchors[i]);
-                } else if (swingStarts[i] != null) {
+                } else if (swingStartValid[i] && swingStarts[i] != null) {
                     footAnchors[i] = swingStarts[i];
+                    footAnchorValid[i] = true;
+                    entity.setWalkerFootAnchor(i, footAnchors[i]);
+                } else {
+                    footAnchors[i] = null;
+                    footAnchorValid[i] = false;
+                    entity.clearWalkerFootAnchor(i);
                 }
-                entity.setWalkerFootAnchor(i, footAnchors[i]);
                 entity.clearWalkerSwing();
                 swingTargetValid[i] = false;
+                swingStartValid[i] = false;
                 swingProbeCooldown[i] = 0;
             }
         }
@@ -516,35 +536,66 @@ public final class TripodSurfaceWalker {
                 swingProbeCooldown[i]--;
             }
             if (enteringSwing[i]) {
-                swingStarts[i] = footAnchors[i];
+                Vec3 takeoff = footAnchorValid[i] ? footAnchors[i] : null;
+                if (takeoff == null) {
+                    Vec3 expected = entity.position().add(
+                            rotatedFootOffset(i, STRIDE_LENGTH * 0.5F));
+                    takeoff = sampleLandingSurface(expected.x, expected.z, preferredLandingY);
+                    if (takeoff != null) {
+                        footAnchors[i] = takeoff;
+                        footAnchorValid[i] = true;
+                        entity.setWalkerFootAnchor(i, takeoff);
+                    }
+                }
+                swingStarts[i] = takeoff;
+                swingStartValid[i] = takeoff != null;
                 swingYaw[i] = entity.getYRot();
                 swingTargetValid[i] = false;
                 swingProbeCooldown[i] = 0;
             }
 
-            // Retry a blocked landing at a bounded interval while the gait clock waits at
-            // take-off. The swept collision query is intentionally not repeated every tick.
-            if (nowSwinging[i] && !swingTargetValid[i] && swingStarts[i] != null
-                    && swingProbeCooldown[i] <= 0) {
-                Vec3 landingSurface = findSafeLanding(i, supportBody, preferredLandingY);
-                swingTargetValid[i] = landingSurface != null;
-                swingTargets[i] = landingSurface != null ? landingSurface : swingStarts[i];
-                entity.setWalkerSwing(i, swingStarts[i], swingTargets[i], swingYaw[i]);
-                swingProbeCooldown[i] = landingSurface != null ? 0 : 5;
+            // Retry takeoff contact and landing clearance at bounded intervals.
+            if (nowSwinging[i] && !swingTargetValid[i] && swingProbeCooldown[i] <= 0) {
+                if (swingStarts[i] == null) {
+                    Vec3 expected = entity.position().add(
+                            rotatedFootOffset(i, STRIDE_LENGTH * 0.5F));
+                    Vec3 reacquired = sampleLandingSurface(expected.x, expected.z, preferredLandingY);
+                    if (reacquired != null) {
+                        swingStarts[i] = reacquired;
+                        swingStartValid[i] = true;
+                        footAnchors[i] = reacquired;
+                        footAnchorValid[i] = true;
+                        entity.setWalkerFootAnchor(i, reacquired);
+                    }
+                }
+                if (swingStarts[i] != null) {
+                    Vec3 landingSurface = findSafeLanding(i, supportBody, preferredLandingY);
+                    swingTargetValid[i] = landingSurface != null;
+                    swingTargets[i] = landingSurface != null ? landingSurface : swingStarts[i];
+                    entity.setWalkerSwing(i, swingStarts[i], swingTargets[i], swingYaw[i]);
+                    swingProbeCooldown[i] = landingSurface != null ? 0 : 5;
+                } else {
+                    swingProbeCooldown[i] = 5;
+                }
             }
 
             if (nowSwinging[i]) {
-                float t = phaseProgress[i];
-                entity.setWalkerSwingProgress(t);
-                float reach = swingReach(t);
-                Vec3 start = swingStarts[i] != null ? swingStarts[i] : footAnchors[i];
-                Vec3 end = swingTargetValid[i] && swingTargets[i] != null
-                        ? swingTargets[i] : start;
-                Vec3 interpolated = start.lerp(end, reach);
-                Vec3 sideArc = swingSideOffset(i, t, swingYaw[i]);
-                double lift = STEP_LIFT * swingLiftFactor(t)
-                        * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.08D);
-                footAnchors[i] = interpolated.add(sideArc).add(0.0D, lift, 0.0D);
+                if (swingStarts[i] != null) {
+                    float t = phaseProgress[i];
+                    entity.setWalkerSwingProgress(t);
+                    float reach = swingReach(t);
+                    Vec3 start = swingStarts[i];
+                    Vec3 end = swingTargetValid[i] && swingTargets[i] != null
+                            ? swingTargets[i] : start;
+                    Vec3 interpolated = start.lerp(end, reach);
+                    Vec3 sideArc = swingSideOffset(i, t, swingYaw[i]);
+                    double lift = STEP_LIFT * swingLiftFactor(t)
+                            * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.08D);
+                    footAnchors[i] = interpolated.add(sideArc).add(0.0D, lift, 0.0D);
+                } else {
+                    footAnchors[i] = null;
+                    footAnchorValid[i] = false;
+                }
             }
             swinging[i] = nowSwinging[i];
         }
@@ -721,7 +772,7 @@ public final class TripodSurfaceWalker {
         Vec3 secondContact = null;
 
         for (int i = 0; i < LEG_COUNT; i++) {
-            if (!support[i] || footAnchors[i] == null) {
+            if (!support[i] || !footAnchorValid[i] || footAnchors[i] == null) {
                 continue;
             }
 

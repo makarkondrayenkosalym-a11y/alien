@@ -83,6 +83,8 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> DATA_FOOT_ANCHOR_MASK =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_FOOT_ANCHOR_KNOWN_MASK =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<BlockPos> DATA_FOOT_0_ORIGIN =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BLOCK_POS);
     private static final EntityDataAccessor<Float> DATA_FOOT_0_X =
@@ -144,6 +146,7 @@ public final class TripodEntity extends IronGolem {
         this.entityData.define(DATA_SWING_PROGRESS, 0.0F);
         this.entityData.define(DATA_SWING_YAW, 0.0F);
         this.entityData.define(DATA_FOOT_ANCHOR_MASK, 0);
+        this.entityData.define(DATA_FOOT_ANCHOR_KNOWN_MASK, 0);
         this.entityData.define(DATA_FOOT_0_ORIGIN, BlockPos.ZERO);
         this.entityData.define(DATA_FOOT_0_X, 0.0F);
         this.entityData.define(DATA_FOOT_0_Y, 0.0F);
@@ -190,6 +193,12 @@ public final class TripodEntity extends IronGolem {
         return this.entityData.get(DATA_SWING_YAW);
     }
 
+    /** True after the server sampled this foot, including an explicit no-contact result. */
+    public boolean hasWalkerFootAnchorSample(int leg) {
+        return leg >= 0 && leg < TripodSurfaceWalker.LEG_COUNT
+                && (this.entityData.get(DATA_FOOT_ANCHOR_KNOWN_MASK) & (1 << leg)) != 0;
+    }
+
     /**
      * Server-authoritative world-space contact for a planted foot. The bit mask makes an
      * uninitialized anchor distinguishable from a legitimate contact at world origin.
@@ -217,6 +226,19 @@ public final class TripodEntity extends IronGolem {
         this.entityData.set(footAnchorZAccessor(leg), (float) (contact.z - origin.getZ()));
         this.entityData.set(DATA_FOOT_ANCHOR_MASK,
                 this.entityData.get(DATA_FOOT_ANCHOR_MASK) | (1 << leg));
+        this.entityData.set(DATA_FOOT_ANCHOR_KNOWN_MASK,
+                this.entityData.get(DATA_FOOT_ANCHOR_KNOWN_MASK) | (1 << leg));
+    }
+
+    /** Clear a contact while preserving the fact that the server sampled this foot. */
+    void clearWalkerFootAnchor(int leg) {
+        if (leg < 0 || leg >= TripodSurfaceWalker.LEG_COUNT) {
+            return;
+        }
+        this.entityData.set(DATA_FOOT_ANCHOR_MASK,
+                this.entityData.get(DATA_FOOT_ANCHOR_MASK) & ~(1 << leg));
+        this.entityData.set(DATA_FOOT_ANCHOR_KNOWN_MASK,
+                this.entityData.get(DATA_FOOT_ANCHOR_KNOWN_MASK) | (1 << leg));
     }
 
     private static EntityDataAccessor<BlockPos> footAnchorOriginAccessor(int leg) {

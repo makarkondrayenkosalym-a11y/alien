@@ -660,6 +660,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private final Vec3[] swingStarts = new Vec3[TripodSurfaceWalker.LEG_COUNT];
         private final Vec3[] swingTargets = new Vec3[TripodSurfaceWalker.LEG_COUNT];
         private final boolean[] anchorInitialized = new boolean[TripodSurfaceWalker.LEG_COUNT];
+        private final boolean[] surfaceValid = new boolean[TripodSurfaceWalker.LEG_COUNT];
         private final boolean[] swinging = new boolean[TripodSurfaceWalker.LEG_COUNT];
         private double lastEntityX;
         private double lastEntityY;
@@ -712,6 +713,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     continue;
                 }
                 Vec3 serverAnchor = entity.getWalkerFootAnchor(i);
+                boolean serverSampleKnown = entity.hasWalkerFootAnchorSample(i);
+                if (serverSampleKnown && serverAnchor == null) {
+                    // Server sampled this foot and rejected contact. Don't fabricate a client-only support.
+                    cache.surfaceValid[i] = false;
+                    continue;
+                }
                 SurfaceContact contact;
                 if (serverAnchor != null) {
                     // Search around the actual foot-contact height, not the elevated chassis.
@@ -719,6 +726,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     // and depressions while still being a valid planted support.
                     SurfaceContact sampled = findFootSurfaceAt(
                             entity, serverAnchor.x, serverAnchor.z, serverAnchor.y);
+                    if (!sampled.valid) {
+                        continue;
+                    }
                     float bodyRelativeHeight = (float) (serverAnchor.y - renderY)
                             + sampled.heightDelta;
                     contact = new SurfaceContact(
@@ -726,10 +736,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                                     TripodScale.CLIENT_HEIGHT_DELTA_MIN,
                                     TripodScale.CLIENT_HEIGHT_DELTA_MAX),
                             sampled.localOffsetX, sampled.localOffsetZ,
-                            sampled.slopeX, sampled.slopeZ, sampled.valid);
+                            sampled.slopeX, sampled.slopeZ, true);
                 } else {
                     contact = findFootSurface(entity, i);
+                    if (!contact.valid) {
+                        continue;
+                    }
                 }
+                cache.surfaceValid[i] = true;
                 cache.targetHeightDelta[i] = contact.heightDelta;
                 cache.targetOffsetX[i] = contact.localOffsetX;
                 cache.targetOffsetZ[i] = contact.localOffsetZ;
@@ -963,6 +977,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             if (dx * dx + dy * dy + dz * dz > 100.0D || yawDelta > 70.0F) {
                 for (int i = 0; i < cache.anchorInitialized.length; i++) {
                     cache.anchorInitialized[i] = false;
+                    cache.surfaceValid[i] = false;
                     cache.swinging[i] = false;
                 }
             }
@@ -984,11 +999,30 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         boolean isSwing = entity.isWalkerSwinging(index);
         Vec3 serverAnchor = entity.getWalkerFootAnchor(index);
+        boolean serverSampleKnown = entity.hasWalkerFootAnchorSample(index);
+        if (serverSampleKnown && serverAnchor == null && !isSwing) {
+            cache.anchorInitialized[index] = false;
+            cache.footAnchors[index] = null;
+            cache.swingStarts[index] = null;
+            cache.swingTargets[index] = null;
+            cache.swinging[index] = false;
+            return;
+        }
         if (!cache.anchorInitialized[index]) {
-            Vec3 initial = !isSwing && serverAnchor != null ? serverAnchor : new Vec3(
-                    projectedFootX + cos * cache.localOffsetX[index] + sin * cache.localOffsetZ[index],
-                    entityY + cache.heightDelta[index],
-                    projectedFootZ - sin * cache.localOffsetX[index] + cos * cache.localOffsetZ[index]);
+            Vec3 syncedStart = isSwing ? entity.getWalkerSwingStart(index) : null;
+            Vec3 initial;
+            if (!isSwing && serverAnchor != null) {
+                initial = serverAnchor;
+            } else if (syncedStart != null) {
+                initial = syncedStart;
+            } else if (!serverSampleKnown && cache.surfaceValid[index]) {
+                initial = new Vec3(
+                        projectedFootX + cos * cache.localOffsetX[index] + sin * cache.localOffsetZ[index],
+                        entityY + cache.heightDelta[index],
+                        projectedFootZ - sin * cache.localOffsetX[index] + cos * cache.localOffsetZ[index]);
+            } else {
+                return;
+            }
             cache.footAnchors[index] = initial;
             cache.swingStarts[index] = initial;
             cache.swingTargets[index] = initial;
@@ -1528,6 +1562,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             }
             if (!entity.isWalkerSwinging(i)) {
                 Vec3 anchor = entity.getWalkerFootAnchor(i);
+                if (entity.hasWalkerFootAnchorSample(i) && anchor == null) {
+                    continue;
+                }
                 float footX;
                 float footZ;
                 float footHeight;

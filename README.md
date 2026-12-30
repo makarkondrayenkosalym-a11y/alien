@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.2.0
+**Version:** 3.2.1
+
+## 3.2.1 — Reject unverified support contacts
+- The server no longer substitutes a chassis-height coordinate when an initial foot surface probe fails. Each of the three legs tracks whether its contact was actually confirmed; unconfirmed feet are excluded from the two-support chassis solve and are not replicated as planted anchors.
+- A leg without a confirmed takeoff surface retries a real contact probe at a bounded interval and holds the gait at take-off until it can safely complete the step.
+- The client distinguishes an anchor that has not arrived yet from a server-sampled no-contact result. Failed client collision probes preserve the last valid terrain sample instead of overwriting offsets and slope with a zero-valued fallback.
+- Keeps the three-leg `bone10` / `bone6` / `bone11` rig, three-link IK, 81-block scale, stomp and heat-ray combat, original model, sounds, particles and Forge 1.20.1 compatibility.
 
 ## 3.2.0 — Separated gait clock, verified swing paths and render-synchronous IK
 - Added `TripodGaitController` as the single owner of leg phase, speed, step stage and stance/swing progress. The surface walker now handles route planning, loaded-world surface probes, foot anchors and body movement rather than owning a second copy of the gait clock.
