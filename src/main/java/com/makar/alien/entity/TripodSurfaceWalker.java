@@ -42,7 +42,7 @@ public final class TripodSurfaceWalker {
     };
 
     // Each leg swings for 30% of the cycle, with a short all-feet-down transfer
-    // window between legs. Since 28% is below the 33.3% phase spacing, swings
+    // window between legs. Since 30% is below the 33.3% phase spacing, swings
     // can never overlap and the machine always keeps at least two feet planted.
     public static final float STANCE_FRACTION = 0.70F;
     // Keep the airborne arc modest; tall obstacles are routed around rather than stepped onto.
@@ -61,19 +61,19 @@ public final class TripodSurfaceWalker {
             return Vec3.ZERO;
         }
         float arc = Mth.sin(Mth.clamp(progress, 0.0F, 1.0F) * Mth.PI);
+        arc *= arc;
         float distance = SWING_SIDE_REACH * SWING_SIDE_SIGN[legIndex] * arc;
         float yaw = yawDegrees * Mth.DEG_TO_RAD;
         return new Vec3(Mth.cos(yaw) * distance, 0.0D, Mth.sin(yaw) * distance);
     }
 
     /**
-     * A cinematic three-stage recovery: the sole pauses while the knee first folds,
-     * then the leg reaches fully forward and holds its extension before touchdown.
-     * The same curve drives server anchors and client IK, preventing foot drift.
+     * Quintic reach easing keeps the sole's horizontal velocity and acceleration
+     * gentle at take-off and touchdown. Server anchors and client IK share this curve.
      */
     public static float swingReach(float progress) {
         float t = Mth.clamp(progress, 0.0F, 1.0F);
-        return t * t * (3.0F - 2.0F * t);
+        return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
     }
 
     /**
