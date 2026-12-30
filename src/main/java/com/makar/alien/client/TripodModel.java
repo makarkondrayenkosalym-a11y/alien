@@ -1184,7 +1184,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 new Vector3f(firstLink).normalize(), desiredFirstLink.normalize());
         Quaternionf solvedHip = new Quaternionf(baseHip).mul(hipDelta);
 
-        Vector3f secondInHipFrame = new Quaternionf(solvedHip).invert()
+        // points[] is solved in the authored leg-rest frame (baseHip^-1 has already
+        // been applied to the world target above). Remove only the new hip delta here.
+        // Using solvedHip would apply baseHip^-1 a second time; that is a severe error for
+        // authored limbs such as bone6, whose neutral rotation is (-90, 80, -90).
+        Vector3f secondInHipFrame = new Quaternionf(hipDelta).invert()
                 .transform(new Vector3f(desiredSecondLink));
         Vector3f secondAfterBaseKnee = new Quaternionf(baseKnee).invert()
                 .transform(secondInHipFrame);
@@ -1192,7 +1196,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 new Vector3f(secondLink).normalize(), secondAfterBaseKnee.normalize());
         Quaternionf solvedKnee = new Quaternionf(baseKnee).mul(kneeDelta);
 
-        Vector3f thirdInKneeFrame = new Quaternionf(solvedHip).mul(solvedKnee).invert()
+        // The second segment is now expressed in the leg-rest frame. Convert it back
+        // through the solved hip delta and solved knee-local rotation only; baseHip is
+        // deliberately excluded because it was removed before the IK solve began.
+        Vector3f thirdInKneeFrame = new Quaternionf(hipDelta).mul(solvedKnee).invert()
                 .transform(new Vector3f(desiredThirdLink));
         Vector3f thirdAfterBaseMid = new Quaternionf(baseMid).invert()
                 .transform(thirdInKneeFrame);
