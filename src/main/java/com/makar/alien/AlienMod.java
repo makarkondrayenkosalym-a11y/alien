@@ -43,10 +43,10 @@ public final class AlienMod {
                 SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, name)));
     }
 
-    // The visible legs span widely, but the collision core is intentionally narrow so players can approach and pass between them.
+    // 48-block tower with a central selection volume scaled to the giant chassis.
     public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
             () -> EntityType.Builder.<TripodEntity>of(TripodEntity::new, MobCategory.MISC)
-                    .sized(12.0F, 36.0F)
+                    .sized(16.0F, 48.0F)
                     .clientTrackingRange(32)
                     .updateInterval(2)
                     .build("tripod"));

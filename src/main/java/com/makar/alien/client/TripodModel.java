@@ -42,13 +42,16 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
-    // Scale and body offset are retained; the new source model keeps the same 9x visual scale.
-    private static final float MODEL_SCALE = 9.0F;
-    private static final float ROOT_Y = -259.10F;
-
-    // Contact centers measured from the three sole pads in exxxe.bbmodel (bone10, bone6, bone11).
-    private static final float[] FOOT_LOCAL_X = {-1.510F, -0.134F, 2.048F};
-    private static final float[] FOOT_LOCAL_Z = {-2.834F, 0.273F, -2.834F};
+    // The film-scale rig is enlarged 4/3 over the previous render: approximately 48 blocks tall.
+    private static final float MODEL_SCALE = 12.0F;
+    private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
+    private static final float FOOT_SCALE = MODEL_SCALE / 9.0F;
+    private static final float[] FOOT_LOCAL_X = {
+            -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
+    };
+    private static final float[] FOOT_LOCAL_Z = {
+            -2.834F * FOOT_SCALE, 0.273F * FOOT_SCALE, -2.834F * FOOT_SCALE
+    };
 
     // Exact names of the three leg groups in the uploaded Blockbench model.
     private static final String[] LEG_NAMES = {"bone10", "bone6", "bone11"};
@@ -341,9 +344,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                         anklePivot[1] - midPivot[1], anklePivot[2] - midPivot[2]));
 
         // Layered bearing collars make all three mechanical hinges readable at the full model scale.
-        addJointHub(knee, groupName + "_knee_hub", 30, groupName);
-        addJointHub(midKnee, groupName + "_hock_hub", 26, groupName);
-        addJointHub(foot, groupName + "_ankle_hub", 24, groupName);
+        addJointHub(knee, groupName + "_knee_hub", 40, groupName);
+        addJointHub(midKnee, groupName + "_hock_hub", 35, groupName);
+        addJointHub(foot, groupName + "_ankle_hub", 32, groupName);
 
         String mainId = mainBeam.get("uuid").getAsString();
         float upperLow = Math.min(proximal, cutOne);
@@ -765,7 +768,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         // Inspect every real collision box, not the union AABB. Stairs and partial blocks
         // therefore cannot offer imaginary support in empty corners of their bounding box.
-        for (int dy = -2; dy <= 8; dy++) {
+        for (int dy = -3; dy <= 11; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     BlockPos pos = new BlockPos(baseX + dx, baseY + dy, baseZ + dz);
@@ -784,7 +787,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                         }
                         double surfaceY = pos.getY() + bounds.maxY;
                         double deltaY = surfaceY - entityY;
-                        if (deltaY < -2.5D || deltaY > 7.5D) {
+                        if (deltaY < -3.5D || deltaY > 10.5D) {
                             continue;
                         }
 
@@ -934,7 +937,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             cache.swinging[index] = true;
             cache.swingStarts[index] = cache.footAnchors[index];
 
-            // Reach forward, sample the actual block collision top, then arc down to plant.
+            // Predict a local endpoint for the brief interval before the server packet arrives.
             float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
             double forwardX = -Mth.sin(yaw);
             double forwardZ = Mth.cos(yaw);
@@ -951,12 +954,31 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 cache.targetSlopeX[index] = targetContact.slopeX;
                 cache.targetSlopeZ[index] = targetContact.slopeZ;
             } else {
-                // Never invent an airborne landing. Keep the last confirmed support point.
                 cache.swingTargets[index] = cache.swingStarts[index];
                 cache.targetSlopeX[index] = cache.surfaceSlopeX[index];
                 cache.targetSlopeZ[index] = cache.surfaceSlopeZ[index];
             }
-        } else if (!isSwing && cache.swinging[index]) {
+        }
+
+        // The server-authoritative sole path is also the one used for impact and damage.
+        if (isSwing) {
+            Vec3 syncedStart = entity.getWalkerSwingStart(index);
+            Vec3 syncedTarget = entity.getWalkerSwingTarget(index);
+            if (syncedStart != null && syncedTarget != null) {
+                boolean targetChanged = cache.swingTargets[index] == null
+                        || cache.swingTargets[index].distanceToSqr(syncedTarget) > 0.01D;
+                cache.swingStarts[index] = syncedStart;
+                cache.swingTargets[index] = syncedTarget;
+                if (targetChanged) {
+                    SurfaceContact syncedContact = findFootSurfaceAt(
+                            entity, syncedTarget.x, syncedTarget.z, syncedTarget.y);
+                    if (syncedContact.valid) {
+                        cache.targetSlopeX[index] = syncedContact.slopeX;
+                        cache.targetSlopeZ[index] = syncedContact.slopeZ;
+                    }
+                }
+            }
+        } else if (cache.swinging[index]) {
             cache.footAnchors[index] = cache.swingTargets[index];
             cache.surfaceSlopeX[index] = cache.targetSlopeX[index];
             cache.surfaceSlopeZ[index] = cache.targetSlopeZ[index];
@@ -970,8 +992,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             Vec3 start = cache.swingStarts[index];
             Vec3 target = cache.swingTargets[index];
             Vec3 blended = start.lerp(target, eased);
-            float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.78F, 1.58F);
-            double lift = TripodSurfaceWalker.STEP_LIFT * (1.0D + (pace - 1.0D) * 0.12D);
+            float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.18F);
+            double lift = TripodSurfaceWalker.STEP_LIFT * (1.0D + (pace - 1.0D) * 0.10D);
             worldFoot = new Vec3(blended.x, blended.y + Mth.sin(eased * Mth.PI) * lift, blended.z);
         }
 
@@ -1095,10 +1117,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             hockBend.normalize();
         }
         Vector3f middleDirection = new Vector3f(towardTarget)
-                .fma(0.12F, hockBend).normalize();
+                .fma(0.24F, hockBend).normalize();
         points[2].set(points[1]).fma(secondLength, middleDirection);
 
-        for (int iteration = 0; iteration < 12; iteration++) {
+        for (int iteration = 0; iteration < 16; iteration++) {
             // Backward pass: keep the ankle target fixed and restore every link length.
             Vector3f direction = new Vector3f(points[2]).sub(points[3]);
             if (direction.length() < 0.0001F) direction.set(0.0F, 1.0F, 0.0F);
@@ -1299,13 +1321,13 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         // Shift the complete chassis toward the loaded tripod and roll it over that support.
         // The planted-foot IK below compensates for this transform, keeping soles on the ground.
-        assembly.x = supportLeanX * Mth.lerp(fastBlend, 4.80F, 5.60F) * walk;
-        // The chassis compresses on foot contact and only rebounds a little while a leg recovers.
-        assembly.y = ROOT_Y + idle * 0.05F + liftBob * Mth.lerp(fastBlend, 0.62F, 0.78F) * walk
-                - footfallImpact * Mth.lerp(fastBlend, 1.55F, 1.90F) * walk
-                - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.30F;
-        // Keep fore/aft travel tied to each landing instead of a continuous floating sway.
-        assembly.z = (strideRock * 0.42F - footfallImpact * 0.48F) * walk;
+        assembly.x = supportLeanX * Mth.lerp(fastBlend, 6.40F, 7.47F) * walk;
+        // A larger vertical load transfer makes the tower settle over its planted legs.
+        assembly.y = ROOT_Y + idle * 0.07F + liftBob * Mth.lerp(fastBlend, 0.95F, 1.15F) * walk
+                - footfallImpact * Mth.lerp(fastBlend, 3.00F, 3.80F) * walk
+                - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.40F;
+        // Fore/aft recoil is tied to actual landings, not a constant hovering oscillation.
+        assembly.z = (strideRock * 0.62F - footfallImpact * 0.72F) * walk;
         assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.060F, 0.078F) * walk
                 + Mth.clamp(-supportLeanZ * 0.004F, -0.018F, 0.018F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)

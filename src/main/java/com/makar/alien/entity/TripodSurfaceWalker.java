@@ -38,21 +38,22 @@ public final class TripodSurfaceWalker {
 
     // The 22% swing windows are separated by 120-degree phase offsets.
     public static final float STANCE_FRACTION = 0.78F;
-    // One complete foot sweep spans 19 blocks; the foot reaches 9.5 blocks ahead before planting.
-    public static final float STRIDE_LENGTH = 13.0F;
-    public static final float STEP_LIFT = 1.90F;
+    // A 32-block sweep lets the leading sole reach roughly 16-20 blocks ahead.
+    public static final float STRIDE_LENGTH = 32.0F;
+    public static final float STEP_LIFT = 3.20F;
 
     public static boolean isLegActive(int index) {
         return index >= 0 && index < LEG_COUNT;
     }
-    public static final float GAIT_RATE = Mth.TWO_PI / 104.0F;
-    private static final float MIN_GAIT_MULTIPLIER = 0.82F;
-    private static final float MAX_GAIT_MULTIPLIER = 1.28F;
-    private static final double MAX_STEP_UP = 7.0D;
-    private static final double MAX_STEP_DOWN = 6.0D;
+    // Long cycle: the colossal machine takes slow, loaded steps instead of insect-like shuffles.
+    public static final float GAIT_RATE = Mth.TWO_PI / 250.0F;
+    private static final float MIN_GAIT_MULTIPLIER = 0.80F;
+    private static final float MAX_GAIT_MULTIPLIER = 1.18F;
+    private static final double MAX_STEP_UP = 9.0D;
+    private static final double MAX_STEP_DOWN = 8.0D;
     private static final int MAX_SEARCH_NODES = 1800;
-    private static final int SURFACE_SCAN_UP = 8;
-    private static final int SURFACE_SCAN_DOWN = 6;
+    private static final int SURFACE_SCAN_UP = 11;
+    private static final int SURFACE_SCAN_DOWN = 8;
 
     private final TripodEntity entity;
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
@@ -194,7 +195,7 @@ public final class TripodSurfaceWalker {
         // The feet provide forward propulsion; lateral support-centroid noise is damped so
         // the chassis cannot appear to skate sideways while the legs reach and pull it ahead.
         Vec3 horizontalStep = calculateForwardStep(
-                current, supportedBody, getStrideSpeedPerTick() * 0.92D);
+                current, supportedBody, getStrideSpeedPerTick() * 0.96D);
         double moveY = Mth.clamp(dy * 0.22D, -0.075D, 0.095D);
         Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
 
@@ -288,7 +289,7 @@ public final class TripodSurfaceWalker {
 
         // This path is used when the surface graph has no route. It may still walk
         // across ordinary supported ground, but it must not slide the entity directly.
-        double probeDistance = Math.min(getStrideSpeedPerTick() * 0.88D, Math.sqrt(distanceSqr));
+        double probeDistance = Math.min(getStrideSpeedPerTick() * 0.94D, Math.sqrt(distanceSqr));
         double probeX = current.x + heading.x * probeDistance;
         double probeZ = current.z + heading.z * probeDistance;
         SurfaceNode support = nearestSurface(Mth.floor(probeX), Mth.floor(probeZ), current.y);
@@ -318,7 +319,7 @@ public final class TripodSurfaceWalker {
 
         double dy = supportedBody.y - current.y;
         Vec3 horizontalStep = calculateForwardStep(
-                current, supportedBody, getStrideSpeedPerTick() * 0.92D);
+                current, supportedBody, getStrideSpeedPerTick() * 0.96D);
         double moveY = Mth.clamp(dy * 0.22D, -0.055D, 0.075D);
         Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
 
@@ -343,8 +344,8 @@ public final class TripodSurfaceWalker {
      * longer-running march; close approaches and sharp turns slow it down to preserve control.
      */
     private void updateGaitRate(double distance, float yawDelta) {
-        float urgency = Mth.clamp((float) ((distance - 14.0D) / 86.0D), 0.0F, 1.0F);
-        float distanceMultiplier = Mth.lerp(urgency, 0.88F, MAX_GAIT_MULTIPLIER);
+        float urgency = Mth.clamp((float) ((distance - 20.0D) / 100.0D), 0.0F, 1.0F);
+        float distanceMultiplier = Mth.lerp(urgency, 0.84F, MAX_GAIT_MULTIPLIER);
         float turnLoad = Mth.clamp(Math.abs(yawDelta) / 135.0F, 0.0F, 1.0F);
         float turnMultiplier = 1.0F - turnLoad * 0.30F;
         float targetMultiplier = Mth.clamp(distanceMultiplier * turnMultiplier,
@@ -436,6 +437,7 @@ public final class TripodSurfaceWalker {
                 } else if (swingStarts[i] != null) {
                     footAnchors[i] = swingStarts[i];
                 }
+                entity.clearWalkerSwing();
                 swingTargetValid[i] = false;
             }
         }
@@ -469,6 +471,8 @@ public final class TripodSurfaceWalker {
                 } else {
                     swingTargets[i] = landingSurface;
                 }
+                entity.setWalkerSwing(i, swingStarts[i],
+                        swingTargetValid[i] ? swingTargets[i] : swingStarts[i]);
             }
 
             if (nowSwinging[i]) {
@@ -478,7 +482,7 @@ public final class TripodSurfaceWalker {
                 Vec3 end = swingTargets[i];
                 Vec3 interpolated = start.lerp(end, eased);
                 double lift = Math.sin(eased * Math.PI) * STEP_LIFT
-                        * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.12D);
+                        * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.10D);
                 footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
             }
             swinging[i] = nowSwinging[i];
@@ -502,11 +506,11 @@ public final class TripodSurfaceWalker {
         double forwardDelta = dx * forwardX + dz * forwardZ;
         double lateralDelta = dx * rightX + dz * rightZ;
 
-        // Track the planted-sole sweep closely; the old 0.44 gain made the feet slide
-        // almost twice as fast as the chassis could follow them.
-        double forwardStep = Mth.clamp(forwardDelta * 0.82D, 0.0D, forwardLimit);
+        // A planted foot stays fixed while the full upper tower is pulled toward it.
+        // The chassis now commits more strongly to the support-foot displacement.
+        double forwardStep = Mth.clamp(forwardDelta * 0.90D, 0.0D, forwardLimit);
         double lateralLimit = Math.min(0.025D, forwardLimit * 0.16D);
-        double lateralStep = Mth.clamp(lateralDelta * 0.22D, -lateralLimit, lateralLimit);
+        double lateralStep = Mth.clamp(lateralDelta * 0.24D, -lateralLimit, lateralLimit);
         return new Vec3(
                 forwardX * forwardStep + rightX * lateralStep,
                 0.0D,
@@ -577,14 +581,14 @@ public final class TripodSurfaceWalker {
      * final point still has to resolve to a loaded collision surface.
      */
     private Vec3 findPlayerStompLanding(Vec3 supportBody) {
-        Player target = entity.level().getNearestPlayer(entity, 14.0D);
+        Player target = entity.level().getNearestPlayer(entity, 22.0D);
         if (target == null || !target.isAlive() || target.isSpectator()) {
             return null;
         }
 
         double dx = target.getX() - supportBody.x;
         double dz = target.getZ() - supportBody.z;
-        if (dx * dx + dz * dz > 13.0D * 13.0D) {
+        if (dx * dx + dz * dz > 20.0D * 20.0D) {
             return null;
         }
 
@@ -592,13 +596,13 @@ public final class TripodSurfaceWalker {
                 target.getDeltaMovement().x, 0.0D, target.getDeltaMovement().z);
         double leadDistance = horizontalMotion.length();
         if (leadDistance > 0.0001D) {
-            horizontalMotion = horizontalMotion.scale(Math.min(4.0D, 1.25D / leadDistance));
+            horizontalMotion = horizontalMotion.scale(Math.min(4.0D, 2.0D / leadDistance));
         }
         Vec3 predicted = target.position().add(horizontalMotion);
 
         double predictedDx = predicted.x - supportBody.x;
         double predictedDz = predicted.z - supportBody.z;
-        if (predictedDx * predictedDx + predictedDz * predictedDz > 13.5D * 13.5D) {
+        if (predictedDx * predictedDx + predictedDz * predictedDz > 21.0D * 21.0D) {
             return null;
         }
 
@@ -631,7 +635,7 @@ public final class TripodSurfaceWalker {
                         }
 
                         double surfaceY = by + bounds.maxY;
-                        if (surfaceY - preferredY > 7.5D || preferredY - surfaceY > 6.0D) {
+                        if (surfaceY - preferredY > 9.5D || preferredY - surfaceY > 8.0D) {
                             continue;
                         }
                         double surfaceX = pos.getX() + Mth.clamp(x - pos.getX(), bounds.minX, bounds.maxX);
@@ -674,8 +678,8 @@ public final class TripodSurfaceWalker {
         List<SurfaceNode> sampled = routeSurfaceCache.get(column);
         if (sampled == null) {
             sampled = new ArrayList<>();
-            int firstY = Math.max(level.getMinBuildHeight(), yBucket * 4 - 9);
-            int lastY = Math.min(level.getMaxBuildHeight() - 1, yBucket * 4 + 13);
+            int firstY = Math.max(level.getMinBuildHeight(), yBucket * 4 - 12);
+            int lastY = Math.min(level.getMaxBuildHeight() - 1, yBucket * 4 + 17);
 
             for (int by = firstY; by <= lastY; by++) {
                 BlockPos pos = new BlockPos(x, by, z);
@@ -705,7 +709,7 @@ public final class TripodSurfaceWalker {
 
         List<SurfaceNode> result = new ArrayList<>();
         for (SurfaceNode node : sampled) {
-            if (Math.abs(node.y() - referenceY) <= 8.5D) {
+            if (Math.abs(node.y() - referenceY) <= 10.5D) {
                 result.add(node);
             }
         }
@@ -715,8 +719,8 @@ public final class TripodSurfaceWalker {
     private boolean bodyClearAt(double x, double y, double z) {
         // The visible machine is enormous, but its physical core is a compact service chassis.
         // Leaves are intentionally non-blocking so the legs can move through a canopy.
-        AABB body = new AABB(x - 0.92D, y + 0.04D, z - 0.92D,
-                x + 0.92D, y + 3.25D, z + 0.92D);
+        AABB body = new AABB(x - 1.22D, y + 0.05D, z - 1.22D,
+                x + 1.22D, y + 4.35D, z + 1.22D);
         int minX = Mth.floor(body.minX);
         int minY = Mth.floor(body.minY);
         int minZ = Mth.floor(body.minZ);

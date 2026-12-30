@@ -37,7 +37,7 @@ import java.util.EnumSet;
  */
 public final class TripodEntity extends IronGolem {
     private static final double PLAYER_SEARCH_RANGE = 192.0D;
-    private static final double STOP_DISTANCE = 7.5D;
+    private static final double STOP_DISTANCE = 14.5D;
     private static final double STOP_DISTANCE_SQR = STOP_DISTANCE * STOP_DISTANCE;
     private static final EntityDataAccessor<Float> DATA_GAIT_PHASE =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
@@ -45,16 +45,38 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> DATA_GAIT_RATE =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
-    private static final float DEFAULT_GAIT_RATE = 0.060415F;
+    private static final EntityDataAccessor<Integer> DATA_SWING_LEG =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_SWING_ACTIVE =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Double> DATA_SWING_ORIGIN_X =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.DOUBLE);
+    private static final EntityDataAccessor<Double> DATA_SWING_ORIGIN_Y =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.DOUBLE);
+    private static final EntityDataAccessor<Double> DATA_SWING_ORIGIN_Z =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.DOUBLE);
+    private static final EntityDataAccessor<Float> DATA_SWING_START_X =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_SWING_START_Y =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_SWING_START_Z =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_SWING_TARGET_X =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_SWING_TARGET_Y =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_SWING_TARGET_Z =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final float DEFAULT_GAIT_RATE = 0.0251327F;
     private int hornCooldown = 20 * 18;
     private int stepCounter;
     private final TripodSurfaceWalker surfaceWalker = new TripodSurfaceWalker(this);
 
     public TripodEntity(EntityType<? extends IronGolem> type, Level level) {
         super(type, level);
-        this.xpReward = 28;
-        // The visible model is much taller than its compact physical chassis.
-        this.setMaxUpStep(1.0F);
+        this.xpReward = 48;
+        // A 48-block tower with a multi-jointed, long-reaching three-leg chassis.
+        this.setMaxUpStep(1.5F);
     }
 
     @Override
@@ -63,6 +85,17 @@ public final class TripodEntity extends IronGolem {
         this.entityData.define(DATA_GAIT_PHASE, 0.0F);
         this.entityData.define(DATA_WALKING, false);
         this.entityData.define(DATA_GAIT_RATE, DEFAULT_GAIT_RATE);
+        this.entityData.define(DATA_SWING_LEG, -1);
+        this.entityData.define(DATA_SWING_ACTIVE, false);
+        this.entityData.define(DATA_SWING_ORIGIN_X, 0.0D);
+        this.entityData.define(DATA_SWING_ORIGIN_Y, 0.0D);
+        this.entityData.define(DATA_SWING_ORIGIN_Z, 0.0D);
+        this.entityData.define(DATA_SWING_START_X, 0.0F);
+        this.entityData.define(DATA_SWING_START_Y, 0.0F);
+        this.entityData.define(DATA_SWING_START_Z, 0.0F);
+        this.entityData.define(DATA_SWING_TARGET_X, 0.0F);
+        this.entityData.define(DATA_SWING_TARGET_Y, 0.0F);
+        this.entityData.define(DATA_SWING_TARGET_Z, 0.0F);
     }
 
     public float getWalkerGaitPhase() {
@@ -77,6 +110,43 @@ public final class TripodEntity extends IronGolem {
         return this.entityData.get(DATA_GAIT_RATE);
     }
 
+    public Vec3 getWalkerSwingStart(int leg) {
+        if (!this.entityData.get(DATA_SWING_ACTIVE) || this.entityData.get(DATA_SWING_LEG) != leg) return null;
+        return new Vec3(
+                this.entityData.get(DATA_SWING_ORIGIN_X) + this.entityData.get(DATA_SWING_START_X),
+                this.entityData.get(DATA_SWING_ORIGIN_Y) + this.entityData.get(DATA_SWING_START_Y),
+                this.entityData.get(DATA_SWING_ORIGIN_Z) + this.entityData.get(DATA_SWING_START_Z));
+    }
+
+    public Vec3 getWalkerSwingTarget(int leg) {
+        if (!this.entityData.get(DATA_SWING_ACTIVE) || this.entityData.get(DATA_SWING_LEG) != leg) return null;
+        return new Vec3(
+                this.entityData.get(DATA_SWING_ORIGIN_X) + this.entityData.get(DATA_SWING_TARGET_X),
+                this.entityData.get(DATA_SWING_ORIGIN_Y) + this.entityData.get(DATA_SWING_TARGET_Y),
+                this.entityData.get(DATA_SWING_ORIGIN_Z) + this.entityData.get(DATA_SWING_TARGET_Z));
+    }
+
+    void setWalkerSwing(int leg, Vec3 start, Vec3 target) {
+        // Absolute doubles preserve large world coordinates; float offsets stay small and precise.
+        double ox = this.getX(), oy = this.getY(), oz = this.getZ();
+        this.entityData.set(DATA_SWING_ORIGIN_X, ox);
+        this.entityData.set(DATA_SWING_ORIGIN_Y, oy);
+        this.entityData.set(DATA_SWING_ORIGIN_Z, oz);
+        this.entityData.set(DATA_SWING_START_X, (float) (start.x - ox));
+        this.entityData.set(DATA_SWING_START_Y, (float) (start.y - oy));
+        this.entityData.set(DATA_SWING_START_Z, (float) (start.z - oz));
+        this.entityData.set(DATA_SWING_TARGET_X, (float) (target.x - ox));
+        this.entityData.set(DATA_SWING_TARGET_Y, (float) (target.y - oy));
+        this.entityData.set(DATA_SWING_TARGET_Z, (float) (target.z - oz));
+        this.entityData.set(DATA_SWING_LEG, leg);
+        this.entityData.set(DATA_SWING_ACTIVE, true);
+    }
+
+    void clearWalkerSwing() {
+        this.entityData.set(DATA_SWING_ACTIVE, false);
+        this.entityData.set(DATA_SWING_LEG, -1);
+    }
+
     void setWalkerMotion(float phase, boolean moving) {
         setWalkerMotion(phase, moving, DEFAULT_GAIT_RATE);
     }
@@ -89,12 +159,12 @@ public final class TripodEntity extends IronGolem {
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
-                .add(Attributes.MAX_HEALTH, 260.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.18D)
-                .add(Attributes.ATTACK_DAMAGE, 30.0D)
-                .add(Attributes.ARMOR, 22.0D)
+                .add(Attributes.MAX_HEALTH, 520.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.16D)
+                .add(Attributes.ATTACK_DAMAGE, 40.0D)
+                .add(Attributes.ARMOR, 28.0D)
                 // Combat integrations query this value while resolving melee and projectile damage.
-                .add(Attributes.ARMOR_TOUGHNESS, 8.0D)
+                .add(Attributes.ARMOR_TOUGHNESS, 10.0D)
                 .add(Attributes.FOLLOW_RANGE, 192.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
                 // Forge 1.20.1 reads this attribute in LivingEntity.travel; custom mobs must declare it.
@@ -112,7 +182,13 @@ public final class TripodEntity extends IronGolem {
     @Override
     protected float getStandingEyeHeight(Pose pose, EntityDimensions dimensions) {
         // The entity's collision chassis is compact, but its visible sensor sits high on the tower.
-        return 30.0F;
+        return 40.0F;
+    }
+
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        // The reaching legs extend well beyond the central body hitbox.
+        return super.getBoundingBoxForCulling().inflate(16.0D, 2.0D, 16.0D);
     }
 
     @Override
@@ -199,11 +275,12 @@ public final class TripodEntity extends IronGolem {
     }
 
     private void sendFootfallShockwave(Vec3 footContact) {
-        Vec3 impactCenter = footContact.add(0.0D, 0.15D, 0.0D);
-        final double impactRadius = 4.25D;
+        Vec3 impactCenter = footContact.add(0.0D, 0.20D, 0.0D);
+        final double impactRadius = 8.0D;
+        final double impactHeight = 3.8D;
         AABB affectedArea = new AABB(
-                impactCenter.x - impactRadius, impactCenter.y - 2.35D, impactCenter.z - impactRadius,
-                impactCenter.x + impactRadius, impactCenter.y + 2.35D, impactCenter.z + impactRadius);
+                impactCenter.x - impactRadius, impactCenter.y - impactHeight, impactCenter.z - impactRadius,
+                impactCenter.x + impactRadius, impactCenter.y + impactHeight, impactCenter.z + impactRadius);
 
         for (LivingEntity nearby : this.level().getEntitiesOfClass(
                 LivingEntity.class, affectedArea,
@@ -212,7 +289,7 @@ public final class TripodEntity extends IronGolem {
             double dz = nearby.getZ() - impactCenter.z;
             double distanceSqr = dx * dx + dz * dz;
             if (distanceSqr > impactRadius * impactRadius
-                    || Math.abs(nearby.getY() - impactCenter.y) > 2.35D) {
+                    || Math.abs(nearby.getY() - impactCenter.y) > impactHeight) {
                 continue;
             }
 
@@ -225,12 +302,12 @@ public final class TripodEntity extends IronGolem {
             double distance = Math.sqrt(distanceSqr);
             // A planted leg is a true physical attack, not just a cosmetic push.
             // The damage falls off toward the edge of the contact shockwave.
-            float stompDamage = (float) (24.0D - 8.0D * (distance / impactRadius));
+            float stompDamage = (float) (34.0D - 16.0D * (distance / impactRadius));
             nearby.hurt(this.damageSources().mobAttack(this), stompDamage);
 
-            double strength = (1.0D - distance / impactRadius) * 0.86D;
+            double strength = (1.0D - distance / impactRadius) * 1.12D;
             if (nearby.isPushable()) {
-                nearby.push(dx / distance * strength, 0.16D * strength, dz / distance * strength);
+                nearby.push(dx / distance * strength, 0.24D * strength, dz / distance * strength);
             }
         }
     }
@@ -252,7 +329,7 @@ public final class TripodEntity extends IronGolem {
 
     @Override
     protected void playStepSound(BlockPos pos, BlockState state) {
-        this.playSound(AlienMod.TRIPOD_STEP.get(), 5.0F,
+        this.playSound(AlienMod.TRIPOD_STEP.get(), 6.5F,
                 0.74F + this.random.nextFloat() * 0.045F);
         if ((this.stepCounter++ & 1) == 0) {
             this.playSound(AlienMod.TRIPOD_SERVO.get(), 1.20F,
@@ -308,8 +385,8 @@ public final class TripodEntity extends IronGolem {
             this.repathDelay = 6;
 
             // Approach the player's actual position, not the point behind the direction
-            // they happen to be looking. Keep a safe 7.5-block stand-off so the tower
-            // does not try to occupy the player's block space.
+            // they happen to be looking. Keep the 14.5-block body stand-off; the reaching
+            // leg, rather than the central chassis, enters striking range.
             Vec3 toPlayer = this.target.position().subtract(this.walker.position());
             Vec3 horizontalToPlayer = new Vec3(toPlayer.x, 0.0D, toPlayer.z);
             double distanceSqr = horizontalToPlayer.lengthSqr();

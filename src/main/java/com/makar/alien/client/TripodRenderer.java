@@ -11,7 +11,7 @@ public final class TripodRenderer extends MobRenderer<TripodEntity, TripodModel>
             new ResourceLocation(AlienMod.MODID, "textures/entity/tripod.png");
 
     public TripodRenderer(EntityRendererProvider.Context context) {
-        super(context, new TripodModel(context.bakeLayer(TripodModel.LAYER_LOCATION)), 6.5F);
+        super(context, new TripodModel(context.bakeLayer(TripodModel.LAYER_LOCATION)), 12.5F);
     }
 
     @Override

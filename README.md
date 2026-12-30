@@ -1,6 +1,6 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 2.1.0
+**Version:** 2.2.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -9,7 +9,7 @@
 - Spawn command: \`/summon alien:tripod\`
 - Adds the missing inventory model for the tripod spawn egg, using the vanilla spawn-egg template.
 - The entity inherits from Minecraft's \`IronGolem\` class and uses \`MobCategory.MISC\`.
-- Visual model scale: 9.0×. The rendered walker is roughly 36 blocks tall. Its registered selection/collision bounds now cover a 12-block-wide × 36-block-tall silhouette, replacing the old 2.2 × 3.6 core that made the visible legs and upper body impossible to target consistently.
+- Visual model scale: 12.0×. The rendered walker is roughly 48 blocks tall. Its registered selection/collision bounds now cover a 12-block-wide × 36-block-tall silhouette, replacing the old 2.2 × 3.6 core that made the visible legs and upper body impossible to target consistently.
 
 ## Articulated movement
 - The supplied exxxe.bbmodel contains exactly three articulated leg groups. Each receives four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an independently animated second knee joint.
@@ -31,8 +31,8 @@
 ## Foot-to-world interaction
 - Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
 - The contact patch clears only small vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines). It does not break the supporting block, logs, leaves, stone, buildings or block entities.
-- A planted foot now delivers real stomp damage (24 at the center, falling to 16 near the edge) and radial knockback to living entities within 4.25 blocks. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within striking distance, the next swinging leg predicts a short movement lead and aims its landing near the player's ground position; the point must still resolve to a loaded collision surface.
-- The 2.1.0 gait shortens the extreme stride, lowers the recovery arc, uses a quintic foot trajectory with zero velocity at lift-off/touchdown, and drives the chassis at a speed derived from the planted-foot sweep to reduce sole skating. The body impact pulse is aligned to the three actual landings, and a moving leg completes its current step before the walker stops.
+- A planted foot now delivers heavy stomp damage (34 at the center, falling to 18 near the edge) and radial knockback to living entities within an 8-block radius. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within striking distance, the next swinging leg predicts a short movement lead and aims its landing near the player's ground position; the point must still resolve to a loaded collision surface.
+- The 2.2.0 film-scale gait spans a 32-block foot sweep, with the leading sole reaching roughly 16–20 blocks ahead. The chassis is pulled toward the planted support feet while the lifted leg reaches, straightens and folds through the knee/hock chain. A 250-tick gait cycle keeps the motion deliberate and heavy; the foot endpoints are synchronized from server to client so the visible landing matches the real stomp.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
 ## Multi-joint cinematic leg rig
@@ -40,7 +40,7 @@
 - Each leg now has a hip, primary knee, secondary knee/hock and ankle pivot; the added hock has its own bearing collar and moves as a true child joint.
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
-- Swing feet rise through a 1.90-block eased recovery arc, giving the machine a deliberate heavy step without an exaggerated hop.
+- Swing feet rise through a 3.20-block eased recovery arc, giving the machine a deliberate heavy step without an exaggerated hop.
 - The three-leg travelling wave remains synchronized with the server gait phase; unsupported landing points are never invented.
 
 ## Independent sensor tracking and heavy turning
@@ -49,9 +49,9 @@
 - Chassis yaw is limited to 1.45 degrees per tick so a colossal walker turns deliberately rather than snapping like a small mob.
 
 ## Pursuit and collision bounds
-- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination more frequently and closes to a 7.5-block stand-off; the 6.5-block forward step reach lets the leading sole strike into that approach space.
+- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination more frequently and closes to a 14.5-block body stand-off; the long forward leg reaches well beyond it lets the leading sole strike into that approach space.
 - If the 3D surface graph temporarily cannot connect the current position to the destination, the walker attempts a slow ground-following step. Every fallback step requires a sampled collision surface, a small height change and a clear central chassis; it will not cross gaps, solid walls or unloaded chunks.
-- Entity dimensions are 12 × 36 blocks, covering the full visible body and the three-leg footprint for F3+B, picking and projectile/entity hit tests. The renderer shadow radius is increased to match the larger silhouette.
+- Entity dimensions are 16 × 48 blocks, covering the full visible body and the three-leg footprint for F3+B, picking and projectile/entity hit tests. The renderer shadow radius is increased to match the larger silhouette.
 
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
@@ -60,15 +60,15 @@
 - The new model has only three leg groups: bone10, bone6 and bone11. All three are rendered and used by locomotion; there are no decorative/hidden spare legs.
 - Only one of the three legs swings at a time. The other two carry the chassis while the lifted leg reaches forward and plants on a sampled collision surface.
 - Each foot stays planted for 78% of the gait cycle; the three active phases are spaced 120 degrees apart, so the swing windows never overlap.
-- The complete planted sweep spans 19 blocks, with each foot reaching up to 9.5 blocks ahead before it plants; the foot lifts through a 3.25-block recovery arc.
+- The 1.7.0 baseline used a 19-block planted sweep; the film-scale 2.2.0 rig now uses 32 blocks, with each foot reaching up to 9.5 blocks ahead before it plants; the foot lifts through a 3.25-block recovery arc.
 - Horizontal body movement is resolved mostly along the walker's facing direction, with only a small lateral correction for uneven terrain. This removes sideways support-centroid drift instead of allowing the chassis to skate across the ground.
 - The chassis leans toward the measured two-foot support centroid, compresses on each landing and rebounds only slightly. Broad aquatic sway was removed so the machine reads as a heavy engine walking from one planted leg to the next.
 - Server support calculations use the two remaining planted world-space feet when solving the next body position and the next landing target.
-- The adaptive 1.58× pursuit cadence remains: distant pursuit speeds up the one-by-one wave, close approach slows it, and sharp turns reduce cadence.
+- The film-scale 2.2.0 pursuit cadence is deliberately slower than the 1.7.0 baseline: distant pursuit speeds up the one-by-one wave, close approach slows it, and sharp turns reduce cadence.
 - Client animation, collision-surface sampling and server gait share the same three active legs, 120-degree phase offsets and 78% stance interval.
 ## Player search and patrol
 - When no player is nearby, it chooses long patrol destinations through loaded terrain.
-- It detects and pursues the nearest non-spectating player within 192 blocks, moving toward the player's actual position and stopping roughly 7.5 horizontal blocks away; player facing direction no longer sends the walker behind the player.
+- It detects and pursues the nearest non-spectating player within 192 blocks, moving toward the player's actual position and stopping roughly 14.5 horizontal blocks away; player facing direction no longer sends the walker behind the player.
 - Player searching and patrol happen only while the entity's chunk is loaded; Minecraft does not tick entities across unloaded chunks or teleport them across the world.
 
 ## Model skeleton
@@ -84,4 +84,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-2.1.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-2.2.0\`.
