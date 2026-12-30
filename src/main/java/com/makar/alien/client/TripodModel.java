@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import com.makar.alien.AlienMod;
 import com.makar.alien.entity.TripodEntity;
 import com.makar.alien.entity.TripodSurfaceWalker;
+import com.makar.alien.entity.TripodScale;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
@@ -33,6 +34,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Loads the exact user-authored exxxe.bbmodel three-leg geometry.
@@ -42,11 +44,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(AlienMod.MODID, "tripod"), "main");
 
-    // The colossal rig is enlarged to approximately 72 blocks tall.
-    private static final float MODEL_SCALE = 18.0F;
+    // The 20.25x source model renders at approximately 81 blocks tall.
+    private static final float MODEL_SCALE = TripodScale.MODEL_SCALE;
     private static final float MOTION_SCALE = MODEL_SCALE / 12.0F;
     private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
-    private static final float FOOT_SCALE = MODEL_SCALE / 9.0F;
+    private static final float FOOT_SCALE = TripodScale.FOOT_SCALE;
     private static final float[] FOOT_LOCAL_X = {
             -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
     };
@@ -101,7 +103,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private final float baseSensorZ;
     private final float baseLeftZ;
     private final float baseRightZ;
-    private final Map<Integer, SurfaceCache> surfaceCache = new HashMap<>();
+    // Weak entity keys prevent cache leaks and stale data when Minecraft reuses entity IDs.
+    private final Map<TripodEntity, SurfaceCache> surfaceCache = new WeakHashMap<>();
 
     public TripodModel(ModelPart root) {
         this.root = root;
@@ -677,7 +680,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private SurfaceCache getSurfaceCache(TripodEntity entity) {
         long bucket = entity.tickCount / 3L;
-        SurfaceCache cache = surfaceCache.computeIfAbsent(entity.getId(), ignored -> new SurfaceCache());
+        SurfaceCache cache = surfaceCache.computeIfAbsent(entity, ignored -> new SurfaceCache());
         if (cache.tickBucket != bucket) {
             for (int i = 0; i < legs.length; i++) {
                 if (!TripodSurfaceWalker.isLegActive(i)) {
@@ -701,11 +704,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             cache.initialized = true;
             cache.tickBucket = bucket;
 
-            // A renderer instance is shared by entities; keep the cache bounded in crowded test worlds.
-            if (surfaceCache.size() > 32) {
-                surfaceCache.entrySet().removeIf(entry -> entry.getKey() != entity.getId()
-                        && entity.tickCount - (int) (entry.getValue().tickBucket * 3L) > 100);
-            }
         }
 
         // Collision shapes are sampled every three game ticks, while the visible joints ease
