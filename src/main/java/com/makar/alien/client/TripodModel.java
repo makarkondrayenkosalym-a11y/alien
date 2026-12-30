@@ -53,19 +53,24 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     // calibrated position instead of moving the whole machine down.
     private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
     private static final float[] FOOT_LOCAL_X = {
-            -5.136999F, -0.302282F, 5.699946F
+            -5.136999F * TripodScale.MODEL_PIXEL_TO_BLOCK,
+            -0.302282F * TripodScale.MODEL_PIXEL_TO_BLOCK,
+            5.699946F * TripodScale.MODEL_PIXEL_TO_BLOCK
     };
     private static final float[] FOOT_LOCAL_Z = {
-            -6.377282F, 2.352622F, -6.377269F
+            -6.377282F * TripodScale.MODEL_PIXEL_TO_BLOCK,
+            2.352622F * TripodScale.MODEL_PIXEL_TO_BLOCK,
+            -6.377269F * TripodScale.MODEL_PIXEL_TO_BLOCK
     };
 
-    // Ankle-to-sole vectors measured to the CENTRE of each distal toe face in the
-    // transformed Blockbench source (model-part pixels; bone10, bone6, bone11 order).
+    // Neutral vector from each recentered hip pivot to the centre of its distal toe face.
+    // These are NOT ankle-to-sole vectors: derive that shorter vector from the actual
+    // hip -> knee -> hock -> ankle pivots before solving the ankle target.
     // Using face centres instead of one extreme corner removes a false sideways offset
     // that made the support target disagree with the visible end of each authored foot.
-    private static final float[] LOWER_FOOT_X = {-0.238978F, 0.0F, -3.573165F};
-    private static final float[] LOWER_FOOT_Y = {458.356944F, 458.356975F, 469.468971F};
-    private static final float[] LOWER_FOOT_Z = {0.0F, 0.238981F, 0.000203F};
+    private static final float[] HIP_TO_SOLE_X = {-0.238978F, 0.0F, -3.573165F};
+    private static final float[] HIP_TO_SOLE_Y = {458.356944F, 458.356975F, 469.468971F};
+    private static final float[] HIP_TO_SOLE_Z = {0.0F, 0.238981F, 0.000203F};
 
     // Exact names of the three leg groups in the uploaded Blockbench model.
     private static final String[] LEG_NAMES = {"bone10", "bone6", "bone11"};
@@ -1136,15 +1141,36 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
      * The neutral toe vector and the current target vector are expressed in assembly space;
      * the returned delta rotates the ankle part in its own local frame.
      */
+    /**
+     * Derives the actual ankle-to-sole vector from the model's real neutral pivot chain.
+     * firstLink is hip->knee, secondLink is knee->hock, and thirdLink is hock->ankle.
+     * The neutral child rotations must be applied before comparing against hip->sole.
+     */
+    static Vector3f calculateAnkleToSoleVector(Quaternionf baseHip, Quaternionf baseKnee,
+                                               Quaternionf baseMid, Vector3f firstLink,
+                                               Vector3f secondLink, Vector3f thirdLink,
+                                               Vector3f hipToSole) {
+        Vector3f kneeToHock = new Quaternionf(baseKnee)
+                .transform(new Vector3f(secondLink));
+        Vector3f hockToAnkle = new Quaternionf(baseKnee).mul(baseMid)
+                .transform(new Vector3f(thirdLink));
+        Vector3f hipToAnkleInLeg = new Vector3f(firstLink)
+                .add(kneeToHock).add(hockToAnkle);
+        Vector3f hipToAnkleInAssembly = new Quaternionf(baseHip)
+                .transform(hipToAnkleInLeg);
+        return new Vector3f(hipToSole).sub(hipToAnkleInAssembly);
+    }
+
     static Quaternionf createFootRotationDelta(Quaternionf baseHip, Quaternionf baseKnee,
                                                Quaternionf baseMid, Quaternionf baseFoot,
-                                               Quaternionf solvedParent, Vector3f restToeVector,
-                                               Vector3f targetToeVector) {
+                                               Quaternionf solvedParent, Vector3f restAnkleToSole,
+                                               Vector3f targetAnkleToSole) {
         Quaternionf neutralFootFrame = new Quaternionf(baseHip).mul(baseKnee).mul(baseMid).mul(baseFoot);
         Vector3f restToeInFoot = new Quaternionf(neutralFootFrame).invert()
-                .transform(new Vector3f(restToeVector));
+                .transform(new Vector3f(restAnkleToSole));
         Vector3f desiredToeInFoot = new Quaternionf(baseFoot).invert()
-                .transform(new Quaternionf(solvedParent).invert().transform(new Vector3f(targetToeVector)));
+                .transform(new Quaternionf(solvedParent).invert()
+                        .transform(new Vector3f(targetAnkleToSole)));
         return stableRotationTo(restToeInFoot, desiredToeInFoot);
     }
 
@@ -1257,24 +1283,31 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             return;
         }
 
-        // The toe is a long authored structure beyond the ankle. Use its complete
-        // measured rest vector instead of approximating it with only the final beam slice.
-        // Add the sampled ground slope across the toe's vertical span, then convert from
-        // assembly space into the support frame used by the leg IK.
+        // HIP_TO_SOLE is the complete vector from the recentered hip pivot to the toe
+        // contact. It is almost the whole leg (about 458 model units), not the short
+        // ankle-to-sole offset. Subtract the actual neutral pivot chain to get the toe
+        // segment that belongs beyond the ankle.
+        Vector3f hipToSole = new Vector3f(
+                HIP_TO_SOLE_X[index], HIP_TO_SOLE_Y[index], HIP_TO_SOLE_Z[index]);
+        Vector3f restAnkleToSole = calculateAnkleToSoleVector(
+                baseHip, baseKnee, baseMid, firstLink, secondLink, thirdLink, hipToSole);
+        if (!Float.isFinite(restAnkleToSole.lengthSquared())
+                || restAnkleToSole.lengthSquared() < 1.0E-4F) {
+            restoreBaseLegPose(index, cache);
+            return;
+        }
+
+        // Add only the ground-normal correction across the short toe segment. The old
+        // code used the entire hip-to-sole length here, forcing the three-link IK to
+        // subtract ~29 blocks as if that were a toe and collapsing the knee chain.
         float localSlopeX = cos * worldSlopeX - sin * worldSlopeZ;
         float localSlopeZ = sin * worldSlopeX + cos * worldSlopeZ;
-        // LOWER_FOOT is measured in the authored assembly frame. The foot target above
-        // has already been inverse-rotated into that frame, so rotating this rest vector
-        // again would shear the long toe away from its own ground anchor when the chassis
-        // pitches or rolls. Only the terrain-slope correction starts in entity-local space.
-        Vector3f lowerLink = new Vector3f(
-                LOWER_FOOT_X[index], LOWER_FOOT_Y[index], LOWER_FOOT_Z[index]);
         Vector3f slopeCorrection = new Vector3f(
-                localSlopeX * LOWER_FOOT_Y[index], 0.0F,
-                localSlopeZ * LOWER_FOOT_Y[index]);
+                localSlopeX * restAnkleToSole.y, 0.0F,
+                localSlopeZ * restAnkleToSole.y);
         inverseAssemblyRotation.transform(slopeCorrection);
-        lowerLink.add(slopeCorrection);
-        Vector3f ankleTargetAssembly = new Vector3f(targetFromHip).sub(lowerLink);
+        Vector3f targetAnkleToSole = new Vector3f(restAnkleToSole).add(slopeCorrection);
+        Vector3f ankleTargetAssembly = new Vector3f(targetFromHip).sub(targetAnkleToSole);
 
         Vector3f ankleTargetLeg = new Quaternionf(baseHip).invert()
                 .transform(new Vector3f(ankleTargetAssembly));
@@ -1387,10 +1420,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // Counter-rotate the final ankle joint against the ground normal. The four beam
         // sections keep their original lengths while the sole aligns to sloped surfaces.
         Quaternionf solvedParent = new Quaternionf(solvedHip).mul(solvedKnee).mul(solvedMid);
-        Vector3f restToeVector = new Vector3f(
-                LOWER_FOOT_X[index], LOWER_FOOT_Y[index], LOWER_FOOT_Z[index]);
         Quaternionf footDelta = createFootRotationDelta(
-                baseHip, baseKnee, baseMid, baseFoot, solvedParent, restToeVector, lowerLink);
+                baseHip, baseKnee, baseMid, baseFoot, solvedParent,
+                restAnkleToSole, targetAnkleToSole);
         Quaternionf solvedFoot = new Quaternionf(baseFoot).mul(footDelta);
 
         applyPartRotation(legs[index], solvedHip, cache, index * 4);

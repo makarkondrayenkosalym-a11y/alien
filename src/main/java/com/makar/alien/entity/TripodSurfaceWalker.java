@@ -28,8 +28,16 @@ public final class TripodSurfaceWalker {
     public static final int LEG_COUNT = TripodGaitController.LEG_COUNT;
 
     // Source-measured distal sole centres in the Blockbench model's local frame.
-    private static final float[] FOOT_X = {-5.136999F, -0.302282F, 5.699946F};
-    private static final float[] FOOT_Z = {-6.377282F, 2.352622F, -6.377269F};
+    private static final float[] FOOT_X = {
+            -5.136999F * TripodScale.MODEL_PIXEL_TO_BLOCK,
+            -0.302282F * TripodScale.MODEL_PIXEL_TO_BLOCK,
+            5.699946F * TripodScale.MODEL_PIXEL_TO_BLOCK
+    };
+    private static final float[] FOOT_Z = {
+            -6.377282F * TripodScale.MODEL_PIXEL_TO_BLOCK,
+            2.352622F * TripodScale.MODEL_PIXEL_TO_BLOCK,
+            -6.377269F * TripodScale.MODEL_PIXEL_TO_BLOCK
+    };
     private static final float[] PHASE = {0.0F, Mth.TWO_PI / 3.0F, Mth.TWO_PI * 2.0F / 3.0F};
 
     // Public aliases preserve the model API; timing and phase ownership live in TripodGaitController.

@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.2.4
+**Version:** 3.2.5
+
+## 3.2.5 — Correct the real ankle pivot and Blockbench/world scale
+- The bundled toe endpoint data is hip-to-sole, not ankle-to-sole. The previous solver subtracted the complete 458–469-unit leg vector at the ankle, collapsing the IK reach and folding the legs under the chassis.
+- The ankle-to-sole vector is now derived from the actual neutral hip, knee, hock and ankle pivots for each leg, including the rear leg's (-90, 80, -90) source rotation.
+- The same short, pivot-derived toe vector is used by ankle targeting and sole alignment; the complete hip-to-sole vector is retained only as the neutral endpoint measurement.
+- Client and server foot anchors now convert Blockbench pixels to world blocks using MODEL_SCALE / 16, so collision anchors and visible distal soles share the same footprint.
 
 ## 3.2.4 — Grounded steering, route smoothing and stable knee planes
 - Removed the competing vanilla LookControl yaw path, including heat-ray charging. The surface walker now owns chassis heading and synchronizes entity/body/head yaw together.
@@ -132,4 +138,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.4\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.5\`.

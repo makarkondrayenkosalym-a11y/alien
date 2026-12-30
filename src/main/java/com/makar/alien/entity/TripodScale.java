@@ -8,6 +8,8 @@ public final class TripodScale {
     private static final double RELATIVE_TO_18X = 20.25D / 18.0D;
 
     public static final float MODEL_SCALE = 20.25F;
+    /** Converts a Blockbench pixel into world blocks (ModelPart uses 16 units per block). */
+    public static final float MODEL_PIXEL_TO_BLOCK = MODEL_SCALE / 16.0F;
     public static final float FOOT_SCALE = MODEL_SCALE / 9.0F;
 
     public static final float ENTITY_WIDTH = (float) (24.0D * RELATIVE_TO_18X);
