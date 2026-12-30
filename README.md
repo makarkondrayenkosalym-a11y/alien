@@ -1,6 +1,11 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.2.5
+**Version:** 3.2.6
+
+## 3.2.6 — Put the authored feet on the real ground plane
+- Replaced the stale ROOT_Y value that was scaled with MODEL_SCALE/9 while the model geometry used MODEL_SCALE.
+- ROOT_Y is now computed from the three actual recentered hip pivot heights and the measured hip-to-sole endpoints from bone10, bone6 and bone11.
+- The flat-ground regression test asserts that all three soles are within 0.625 world block of the support plane; the previous root offset left them about 22 blocks above it.
 
 ## 3.2.5 — Correct the real ankle pivot and Blockbench/world scale
 - The bundled toe endpoint data is hip-to-sole, not ankle-to-sole. The previous solver subtracted the complete 458–469-unit leg vector at the ankle, collapsing the IK reach and folding the legs under the chassis.
@@ -138,4 +143,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.5\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.6\`.

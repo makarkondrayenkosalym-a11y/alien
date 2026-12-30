@@ -34,6 +34,25 @@ class TripodModelKinematicsTest {
     }
 
     @Test
+    void neutralRootHeightPlacesAllThreeAuthoredSolesWithinOneBlockOfGround() {
+        float[] hipY = {
+                -231.28205997F, -231.28210951F, -227.71695708F
+        };
+        float[] soleY = {
+                458.356944F, 458.356975F, 469.468971F
+        };
+
+        float rootY = TripodModel.calculateNeutralRootYOffset(hipY, soleY);
+        assertEquals(-231.967254F, rootY, 0.01F);
+
+        for (int i = 0; i < hipY.length; i++) {
+            float residual = rootY + hipY[i] + soleY[i];
+            assertTrue(Math.abs(residual) < 10.0F,
+                    "Each real Blockbench sole must lie within 0.625 block of the flat ground plane");
+        }
+    }
+
+    @Test
     void ankleToSoleIsDerivedBySubtractingTheActualNeutralPivotChain() {
         Quaternionf bone10Hip = new Quaternionf().rotationZYX(
                 (float) Math.toRadians(10.0D), 0.0F, 0.0F);

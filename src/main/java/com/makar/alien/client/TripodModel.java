@@ -48,10 +48,17 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     // The 20.25x source model renders at approximately 81 blocks tall.
     private static final float MODEL_SCALE = TripodScale.MODEL_SCALE;
     private static final float MOTION_SCALE = MODEL_SCALE / 12.0F;
-    // Preserve the full approximately 81-block silhouette. Foot reach is solved from
-    // the complete authored toe assembly below; the rig root itself stays at its original
-    // calibrated position instead of moving the whole machine down.
-    private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
+    // Recentered hip pivots from the actual Blockbench hierarchy, in ModelPart units.
+    private static final float[] HIP_PIVOT_Y = {
+            -231.28205997F, -231.28210951F, -227.71695708F
+    };
+    private static final float[] HIP_TO_SOLE_Y = {
+            458.356944F, 458.356975F, 469.468971F
+    };
+    // Place the mean of the three authored sole centres on the entity's ground plane.
+    // The old ROOT_Y used MODEL_SCALE/9 while every cube and pivot used MODEL_SCALE,
+    // leaving the feet about 356 model units (22.25 blocks) above their real ground targets.
+    private static final float ROOT_Y = calculateNeutralRootYOffset(HIP_PIVOT_Y, HIP_TO_SOLE_Y);
     private static final float[] FOOT_LOCAL_X = {
             -5.136999F * TripodScale.MODEL_PIXEL_TO_BLOCK,
             -0.302282F * TripodScale.MODEL_PIXEL_TO_BLOCK,
@@ -71,6 +78,18 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     private static final float[] HIP_TO_SOLE_X = {-0.238978F, 0.0F, -3.573165F};
     private static final float[] HIP_TO_SOLE_Y = {458.356944F, 458.356975F, 469.468971F};
     private static final float[] HIP_TO_SOLE_Z = {0.0F, 0.238981F, 0.000203F};
+
+    static float calculateNeutralRootYOffset(float[] hipPivotY, float[] hipToSoleY) {
+        if (hipPivotY == null || hipToSoleY == null
+                || hipPivotY.length == 0 || hipPivotY.length != hipToSoleY.length) {
+            throw new IllegalArgumentException("Three matching hip and sole heights are required");
+        }
+        float sum = 0.0F;
+        for (int i = 0; i < hipPivotY.length; i++) {
+            sum += hipPivotY[i] + hipToSoleY[i];
+        }
+        return -sum / hipPivotY.length;
+    }
 
     // Exact names of the three leg groups in the uploaded Blockbench model.
     private static final String[] LEG_NAMES = {"bone10", "bone6", "bone11"};
