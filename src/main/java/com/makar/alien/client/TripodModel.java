@@ -988,13 +988,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         Vec3 worldFoot = cache.footAnchors[index];
         if (isSwing) {
             float swing = Mth.clamp((step - stanceEnd) / (Mth.TWO_PI - stanceEnd), 0.0F, 1.0F);
-            float eased = smoothStep(swing);
+            float reach = TripodSurfaceWalker.swingReach(swing);
             Vec3 start = cache.swingStarts[index];
             Vec3 target = cache.swingTargets[index];
-            Vec3 blended = start.lerp(target, eased);
+            Vec3 blended = start.lerp(target, reach);
             float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.18F);
-            double lift = TripodSurfaceWalker.STEP_LIFT * (1.0D + (pace - 1.0D) * 0.10D);
-            worldFoot = new Vec3(blended.x, blended.y + Mth.sin(eased * Mth.PI) * lift, blended.z);
+            double lift = TripodSurfaceWalker.STEP_LIFT
+                    * TripodSurfaceWalker.swingLiftFactor(swing)
+                    * (1.0D + (pace - 1.0D) * 0.08D);
+            worldFoot = new Vec3(blended.x, blended.y + lift, blended.z);
         }
 
         solveAnchoredLeg(entity, index, worldFoot,
@@ -1243,8 +1245,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float targetWalk = entity.isWalkerMoving() ? 1.0F : 0.0F;
         contacts.walkBlend = Mth.lerp(0.12F, contacts.walkBlend, targetWalk);
         float walk = contacts.walkBlend;
-        float gaitSpeed = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.82F, 1.28F);
-        float fastBlend = Mth.clamp((gaitSpeed - 0.90F) / 0.38F, 0.0F, 1.0F);
+        float gaitSpeed = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.18F);
+        float fastBlend = Mth.clamp((gaitSpeed - 0.80F) / 0.38F, 0.0F, 1.0F);
         float cycle = getRenderGaitPhase(entity, contacts, ageInTicks);
         float idle = Mth.sin(ageInTicks * 0.035F);
         float slowSway = Mth.sin(ageInTicks * 0.018F);
@@ -1294,7 +1296,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // toward their support line, then let the upper body catch up a fraction later.
         // Lean follows the actual two-foot support centroid; a small delayed impulse adds weight,
         // rather than the old broad oscillation that made the chassis look like it was floating.
-        float supportLeanX = measuredSupportX * 0.86F + Mth.sin(cycle * 3.0F - 0.55F) * 0.10F;
+        float supportLeanX = measuredSupportX * 0.92F + Mth.sin(cycle * 3.0F - 0.55F) * 0.035F;
         float meanSupportHeight = supportCount > 0.0F ? supportHeight / supportCount : 0.0F;
         float terrainVarianceX = supportCount > 1.0F
                 ? supportXX - supportX * supportX / supportCount : 1.0F;
@@ -1323,11 +1325,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // The planted-foot IK below compensates for this transform, keeping soles on the ground.
         assembly.x = supportLeanX * Mth.lerp(fastBlend, 6.40F, 7.47F) * walk;
         // A larger vertical load transfer makes the tower settle over its planted legs.
-        assembly.y = ROOT_Y + idle * 0.07F + liftBob * Mth.lerp(fastBlend, 0.95F, 1.15F) * walk
-                - footfallImpact * Mth.lerp(fastBlend, 3.00F, 3.80F) * walk
+        assembly.y = ROOT_Y + idle * 0.07F + liftBob * Mth.lerp(fastBlend, 1.05F, 1.30F) * walk
+                - footfallImpact * Mth.lerp(fastBlend, 5.80F, 6.80F) * walk
                 - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.40F;
         // Fore/aft recoil is tied to actual landings, not a constant hovering oscillation.
-        assembly.z = (strideRock * 0.62F - footfallImpact * 0.72F) * walk;
+        assembly.z = (strideRock * 0.72F - footfallImpact * 1.10F) * walk;
         assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.060F, 0.078F) * walk
                 + Mth.clamp(-supportLeanZ * 0.004F, -0.018F, 0.018F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
@@ -1341,6 +1343,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // The sensor has a longer mechanical travel than a humanoid head and visibly
         // follows the independent look controller while the chassis keeps its course.
         sensor.xRot = baseSensorX + headPitch * 0.0036F - assembly.xRot * 0.48F
+                + footfallImpact * 0.012F
                 + Mth.sin(ageInTicks * 0.021F) * (walk > 0.05F ? 0.035F : 0.06F);
         sensor.yRot = baseSensorY + netHeadYaw * 0.0040F
                 + Mth.sin(ageInTicks * 0.017F) * 0.045F;

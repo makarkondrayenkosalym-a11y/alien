@@ -2,6 +2,8 @@ package com.makar.alien.entity;
 
 import com.makar.alien.AlienMod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -240,9 +242,12 @@ public final class TripodEntity extends IronGolem {
     }
 
     private void crushFragileGrowth(BlockPos supportPos) {
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                for (int dy = 0; dy <= 1; dy++) {
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (dx * dx + dz * dz > 6) {
+                    continue;
+                }
+                for (int dy = 0; dy <= 2; dy++) {
                     BlockPos candidate = supportPos.offset(dx, dy, dz);
                     if (!this.level().hasChunkAt(candidate)) {
                         continue;
@@ -270,6 +275,13 @@ public final class TripodEntity extends IronGolem {
 
     private void sendFootfallShockwave(Vec3 footContact) {
         Vec3 impactCenter = footContact.add(0.0D, 0.20D, 0.0D);
+        // Broadcast a broad ground-hugging dust burst as the giant foot transfers its load.
+        if (this.level() instanceof ServerLevel serverLevel) {
+            serverLevel.sendParticles(ParticleTypes.CLOUD, impactCenter.x, impactCenter.y + 0.10D,
+                    impactCenter.z, 42, 2.6D, 0.12D, 2.6D, 0.035D);
+            serverLevel.sendParticles(ParticleTypes.POOF, impactCenter.x, impactCenter.y + 0.12D,
+                    impactCenter.z, 18, 1.15D, 0.18D, 1.15D, 0.018D);
+        }
         final double impactRadius = 8.0D;
         final double impactHeight = 3.8D;
         AABB affectedArea = new AABB(

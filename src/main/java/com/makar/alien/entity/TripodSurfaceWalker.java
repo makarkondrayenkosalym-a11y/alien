@@ -27,9 +27,14 @@ import java.util.PriorityQueue;
 public final class TripodSurfaceWalker {
     public static final int LEG_COUNT = 3;
 
-    // Contact centers measured from the three sole pads in the supplied exxxe.bbmodel.
-    private static final float[] FOOT_X = {-1.510F, -0.134F, 2.048F};
-    private static final float[] FOOT_Z = {-2.834F, 0.273F, -2.834F};
+    // Match the enlarged 12x source model so server supports and rendered soles share coordinates.
+    private static final float FOOT_SCALE = 12.0F / 9.0F;
+    private static final float[] FOOT_X = {
+            -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
+    };
+    private static final float[] FOOT_Z = {
+            -2.834F * FOOT_SCALE, 0.273F * FOOT_SCALE, -2.834F * FOOT_SCALE
+    };
 
     // bone10 -> bone6 -> bone11; one leg moves while the other two remain planted.
     private static final float[] PHASE = {
@@ -40,7 +45,24 @@ public final class TripodSurfaceWalker {
     public static final float STANCE_FRACTION = 0.78F;
     // A 32-block sweep lets the leading sole reach roughly 16-20 blocks ahead.
     public static final float STRIDE_LENGTH = 32.0F;
-    public static final float STEP_LIFT = 3.20F;
+    public static final float STEP_LIFT = 3.80F;
+
+    /**
+     * The toe pauses briefly at lift-off while the knee folds, then extends forward.
+     * It completes its reach before the last part of the swing, leaving a short loaded
+     * anticipation interval before the next support phase.
+     */
+    public static float swingReach(float progress) {
+        float t = Mth.clamp((progress - 0.08F) / 0.82F, 0.0F, 1.0F);
+        return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
+    }
+
+    /** High early recovery followed by a deliberate drop onto the ground. */
+    public static float swingLiftFactor(float progress) {
+        float t = Mth.clamp(progress / 0.93F, 0.0F, 1.0F);
+        float eased = t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
+        return Mth.sin(eased * Mth.PI);
+    }
 
     public static boolean isLegActive(int index) {
         return index >= 0 && index < LEG_COUNT;
@@ -477,12 +499,12 @@ public final class TripodSurfaceWalker {
 
             if (nowSwinging[i]) {
                 float t = phaseProgress[i];
-                float eased = t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
+                float reach = swingReach(t);
                 Vec3 start = swingStarts[i];
                 Vec3 end = swingTargets[i];
-                Vec3 interpolated = start.lerp(end, eased);
-                double lift = Math.sin(eased * Math.PI) * STEP_LIFT
-                        * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.10D);
+                Vec3 interpolated = start.lerp(end, reach);
+                double lift = STEP_LIFT * swingLiftFactor(t)
+                        * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.08D);
                 footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
             }
             swinging[i] = nowSwinging[i];
@@ -586,9 +608,13 @@ public final class TripodSurfaceWalker {
             return null;
         }
 
+        // Do not order a leg beyond its practical extended pose. The 32-block cycle remains
+        // the ordinary stride, while a player-directed stomp stays inside the rigid rig's reach.
+        final double maximumStrikeReach = 17.0D;
         double dx = target.getX() - supportBody.x;
         double dz = target.getZ() - supportBody.z;
-        if (dx * dx + dz * dz > 20.0D * 20.0D) {
+        double targetDistance = Math.sqrt(dx * dx + dz * dz);
+        if (targetDistance < 0.75D || targetDistance > maximumStrikeReach) {
             return null;
         }
 
@@ -596,14 +622,16 @@ public final class TripodSurfaceWalker {
                 target.getDeltaMovement().x, 0.0D, target.getDeltaMovement().z);
         double leadDistance = horizontalMotion.length();
         if (leadDistance > 0.0001D) {
-            horizontalMotion = horizontalMotion.scale(Math.min(4.0D, 2.0D / leadDistance));
+            horizontalMotion = horizontalMotion.scale(Math.min(3.0D, 1.25D / leadDistance));
         }
         Vec3 predicted = target.position().add(horizontalMotion);
 
         double predictedDx = predicted.x - supportBody.x;
         double predictedDz = predicted.z - supportBody.z;
-        if (predictedDx * predictedDx + predictedDz * predictedDz > 21.0D * 21.0D) {
-            return null;
+        double predictedDistance = Math.sqrt(predictedDx * predictedDx + predictedDz * predictedDz);
+        if (predictedDistance > maximumStrikeReach) {
+            double correction = maximumStrikeReach / predictedDistance;
+            predicted = supportBody.add(predictedDx * correction, 0.0D, predictedDz * correction);
         }
 
         return sampleLandingSurface(predicted.x, predicted.z, target.getY());

@@ -1,6 +1,6 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 2.2.0
+**Version:** 2.3.0
 
 ## Game setup
 - Minecraft 1.20.1
@@ -30,9 +30,9 @@
 
 ## Foot-to-world interaction
 - Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
-- The contact patch clears only small vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines). It does not break the supporting block, logs, leaves, stone, buildings or block entities.
-- A planted foot now delivers heavy stomp damage (34 at the center, falling to 18 near the edge) and radial knockback to living entities within an 8-block radius. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within roughly 20 blocks, the next swinging leg predicts a short movement lead and targets the player's sampled ground position; the client receives the same exact start and landing point from the server.
-- The 2.2.0 film-scale gait spans a 32-block foot sweep, with the leading sole reaching roughly 16–20 blocks ahead. The chassis is pulled toward the planted support feet while the lifted leg reaches, straightens and folds through the knee/hock chain. A 250-tick gait cycle keeps the motion deliberate and heavy; the foot endpoints are synchronized from server to client so the visible landing matches the real stomp.
+- The contact patch clears fragile vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines) across a broad 5×5 footprint; sturdy blocks, logs, leaves, buildings and block entities remain untouched. It does not break the supporting block, logs, leaves, stone, buildings or block entities.
+- A planted foot now delivers heavy stomp damage (34 at the center, falling to 18 near the edge) and radial knockback to living entities within an 8-block radius. Each confirmed plant also sends a broad cloud/impact particle burst and clears fragile growth under its sole. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within the leg's practical strike envelope (up to 17 blocks from the support body), the next swinging leg predicts a short movement lead and targets the player's sampled ground position; the client receives the same exact start and landing point from the server.
+- The 2.3.0 gait keeps the 32-block sweep but adds a brief knee-loading pause, then a long extension and a late controlled drop. Server and client now share the exact same reach and lift curves. Server-side foot offsets are corrected to the enlarged 12× model scale, preventing the visible sole and support solver from drifting apart. The upper tower compresses and recoils more clearly on each confirmed plant.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
 ## Multi-joint cinematic leg rig
@@ -41,7 +41,7 @@
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
 - Swing feet rise through a 3.20-block eased recovery arc, giving the machine a high, deliberate heavy step.
-- The three-leg travelling wave remains synchronized with the server gait phase; unsupported landing points are never invented.
+- The three-leg travelling wave remains synchronized with the server gait phase; unsupported landing points are never invented. The swing toe pauses briefly at lift-off, extends during the middle of recovery and completes its downward plant before the next support phase.
 
 ## Independent sensor tracking and heavy turning
 - The upper sensor now tracks the selected player or nearby point independently from the chassis heading; the body no longer forces the head back to its own yaw every movement tick.
@@ -84,4 +84,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-2.2.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-2.3.0\`.
