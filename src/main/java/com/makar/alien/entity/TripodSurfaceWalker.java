@@ -47,8 +47,8 @@ public final class TripodSurfaceWalker {
     public static final float STANCE_FRACTION = 0.70F;
     // Long recovery arcs clear uneven terrain while route sampling still rejects unsupported landings.
     public static final float STRIDE_LENGTH = 18.0F;
-    public static final float STEP_LIFT = 5.0F;
-    private static final float SWING_SIDE_REACH = 2.8F;
+    public static final float STEP_LIFT = 6.0F;
+    private static final float SWING_SIDE_REACH = 2.3F;
     private static final float[] SWING_SIDE_SIGN = {-1.0F, 0.18F, 1.0F};
 
     /**
