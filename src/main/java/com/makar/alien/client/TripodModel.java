@@ -1287,7 +1287,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 supportCount += 1.0F;
             } else {
                 float swing = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
-                totalLift += Mth.sin(swing * Mth.PI);
+                totalLift += TripodSurfaceWalker.swingLiftFactor(swing);
             }
         }
 
@@ -1314,11 +1314,24 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // One compression impulse per actual foot plant (three per full cycle), not a
         // doubled-frequency cosine that made the chassis chatter between contacts.
         float footfallImpact = 0.0F;
+        float takeoffLoad = 0.0F;
+        float landingRebound = 0.0F;
         for (int i = 0; i < legs.length; i++) {
             float step = (cycle + LEG_PHASE[i]) % Mth.TWO_PI;
             if (step < 0.0F) step += Mth.TWO_PI;
+
+            // The body compresses just before a leg unloads, as its two remaining
+            // supports accept the machine's weight.
+            if (step >= stanceEnd - 0.34F && step < stanceEnd) {
+                float load = smoothStep((step - (stanceEnd - 0.34F)) / 0.34F);
+                takeoffLoad = Math.max(takeoffLoad, load);
+            }
+            // Hard compression on contact, followed by one delayed, damped rebound.
             if (step < 0.24F) {
                 footfallImpact = Math.max(footfallImpact, 1.0F - smoothStep(step / 0.24F));
+            } else if (step < 1.10F) {
+                float reboundPhase = (step - 0.24F) / 0.86F;
+                landingRebound = Math.max(landingRebound, Mth.sin(reboundPhase * Mth.PI));
             }
         }
 
@@ -1328,11 +1341,17 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // A larger vertical load transfer makes the tower settle over its planted legs.
         assembly.y = ROOT_Y + idle * 0.07F * MOTION_SCALE
                  + liftBob * Mth.lerp(fastBlend, 1.18F, 1.48F) * MOTION_SCALE * walk
+                 + landingRebound * 1.65F * MOTION_SCALE * walk
                 - footfallImpact * Mth.lerp(fastBlend, 8.40F, 10.20F) * MOTION_SCALE * walk
+                - takeoffLoad * 2.70F * MOTION_SCALE * walk
                 - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.40F * MOTION_SCALE;
-        // Fore/aft recoil is tied to actual landings, not a constant hovering oscillation.
-        assembly.z = (strideRock * 1.05F - footfallImpact * 1.85F) * MOTION_SCALE * walk;
+        // A planted leg punches the chassis backward; the delayed rebound catches up
+        // after the impact while the next leg is already preparing to lift.
+        assembly.z = (strideRock * 1.05F - footfallImpact * 2.10F
+                + takeoffLoad * 0.82F - landingRebound * 0.34F) * MOTION_SCALE * walk;
         assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.060F, 0.078F) * walk
+                + takeoffLoad * 0.018F * walk - footfallImpact * 0.026F * walk
+                + landingRebound * 0.006F * walk
                 + Mth.clamp(-supportLeanZ * 0.004F, -0.018F, 0.018F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.075F, -0.035F, 0.035F)
                 + (slowSway * 0.008F) * (1.0F - walk);
@@ -1383,12 +1402,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 touchdown = 0.0F;
                 support = 1.0F;
             } else {
-                // The foot recovers through a high, smooth arc before probing the ground.
+                // Match the server's folded pause, long reach, suspended hold and final drop.
                 float swing = (step - stanceEnd) / (Mth.TWO_PI - stanceEnd);
-                float eased = smoothStep(swing);
-                stride = -0.40F + eased * 0.80F;
-                lift = Mth.sin(swing * Mth.PI);
-                touchdown = smoothStep((swing - 0.58F) / 0.42F);
+                stride = -0.40F + TripodSurfaceWalker.swingReach(swing) * 0.80F;
+                lift = TripodSurfaceWalker.swingLiftFactor(swing);
+                touchdown = smoothStep((swing - 0.76F) / 0.24F);
                 support = 0.0F;
             }
 
