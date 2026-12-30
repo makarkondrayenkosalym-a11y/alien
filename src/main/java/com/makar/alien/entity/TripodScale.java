@@ -36,11 +36,11 @@ public final class TripodScale {
 
     public static final int CLIENT_SURFACE_SCAN_MIN_Y = -5;
     public static final int CLIENT_SURFACE_SCAN_MAX_Y = 4;
-    public static final double CLIENT_MIN_SURFACE_DELTA = -2.0D * RELATIVE_TO_18X;
+    public static final double CLIENT_MIN_SURFACE_DELTA = -3.0D * RELATIVE_TO_18X;
     public static final double CLIENT_MAX_SURFACE_DELTA = 2.0D * RELATIVE_TO_18X;
     public static final double CLIENT_CONTACT_RADIUS = 0.72D * RELATIVE_TO_18X;
     public static final double CLIENT_LOCAL_OFFSET_LIMIT = 0.65D * RELATIVE_TO_18X;
-    public static final double CLIENT_HEIGHT_DELTA_MIN = -2.0D * RELATIVE_TO_18X;
+    public static final double CLIENT_HEIGHT_DELTA_MIN = -3.0D * RELATIVE_TO_18X;
     public static final double CLIENT_HEIGHT_DELTA_MAX = 2.0D * RELATIVE_TO_18X;
     public static final double SLOPE_PROBE_OFFSET = 0.35D * RELATIVE_TO_18X;
     public static final double SLOPE_PROBE_DIAMETER = 0.70D * RELATIVE_TO_18X;
