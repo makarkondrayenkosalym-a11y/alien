@@ -44,10 +44,10 @@ public final class TripodSurfaceWalker {
     // Each leg swings for 28% of the cycle, with a short all-feet-down transfer
     // window between legs. Since 28% is below the 33.3% phase spacing, swings
     // can never overlap and the machine always keeps at least two feet planted.
-    public static final float STANCE_FRACTION = 0.72F;
+    public static final float STANCE_FRACTION = 0.70F;
     // The forward sole reaches 28.125 blocks ahead; the recovery lift clears large obstacles.
-    public static final float STRIDE_LENGTH = 56.25F;
-    public static final float STEP_LIFT = 7.65F;
+    public static final float STRIDE_LENGTH = 24.0F;
+    public static final float STEP_LIFT = 4.0F;
     private static final float SWING_SIDE_REACH = 3.10F;
     private static final float[] SWING_SIDE_SIGN = {-1.0F, 0.18F, 1.0F};
 
@@ -72,37 +72,21 @@ public final class TripodSurfaceWalker {
      * The same curve drives server anchors and client IK, preventing foot drift.
      */
     public static float swingReach(float progress) {
-        float t = Mth.clamp((progress - 0.12F) / 0.64F, 0.0F, 1.0F);
-        return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
+        float t = Mth.clamp(progress, 0.0F, 1.0F);
+        return t * t * (3.0F - 2.0F * t);
     }
 
-    /**
-     * Loaded toe lift, high suspended reach, then a faster final drop.
-     * Holding the toe high before the last 24% of recovery makes the enormous
-     * mechanical stride readable instead of looking like a continuous pendulum.
-     */
+    /** A single smooth lift arc: immediate take-off, clear mid-swing apex, decisive touchdown. */
     public static float swingLiftFactor(float progress) {
         float p = Mth.clamp(progress, 0.0F, 1.0F);
-        if (p < 0.16F) {
-            float t = p / 0.16F;
-            float eased = t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
-            return 0.42F * eased;
-        }
-        if (p < 0.76F) {
-            float t = (p - 0.16F) / 0.60F;
-            float eased = t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
-            return Mth.lerp(eased, 0.42F, 1.0F);
-        }
-        float drop = Mth.clamp((p - 0.76F) / 0.24F, 0.0F, 1.0F);
-        float easedDrop = drop * drop * drop * (drop * (drop * 6.0F - 15.0F) + 10.0F);
-        return 1.0F - easedDrop;
+        return Mth.sin(p * Mth.PI);
     }
 
     public static boolean isLegActive(int index) {
         return index >= 0 && index < LEG_COUNT;
     }
     // A slightly slower 300-tick cycle lets the longer, heavier stride feel deliberate.
-    public static final float GAIT_RATE = Mth.TWO_PI / 300.0F;
+    public static final float GAIT_RATE = Mth.TWO_PI / 120.0F;
     private static final float MIN_GAIT_MULTIPLIER = 0.80F;
     private static final float MAX_GAIT_MULTIPLIER = 1.18F;
     private static final double MAX_STEP_UP = 14.5D;
@@ -340,59 +324,49 @@ public final class TripodSurfaceWalker {
     private boolean tryDirectGroundFallback() {
         Vec3 current = entity.position();
         Vec3 toTarget = new Vec3(destination.x - current.x, 0.0D, destination.z - current.z);
-        double distanceSqr = toTarget.lengthSqr();
-        if (distanceSqr < 0.25D) {
+        double distance = toTarget.length();
+        if (distance < 0.75D) {
             entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false);
+            entity.setWalkerMotion(gaitPhase, false, gaitRate);
             return false;
         }
 
-        Vec3 heading = toTarget.normalize();
+        Vec3 heading = toTarget.scale(1.0D / distance);
         float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
         float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
-        updateGaitRate(Math.sqrt(distanceSqr), yawDelta);
-        entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -1.15F, 1.15F));
+        updateGaitRate(distance, yawDelta);
+        entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -2.4F, 2.4F));
 
-        // This path is used when the surface graph has no route. It may still walk
-        // across ordinary supported ground, but it must not slide the entity directly.
-        double probeDistance = Math.min(getStrideSpeedPerTick() * 0.94D, Math.sqrt(distanceSqr));
-        double probeX = current.x + heading.x * probeDistance;
-        double probeZ = current.z + heading.z * probeDistance;
+        // The surface graph can legitimately fail to connect very distant or irregular samples.
+        // Do not freeze the whole machine in that case: take a short, collision-checked ground
+        // step toward the destination and keep the same synchronized three-leg gait running.
+        double stepDistance = Math.min(Mth.clamp(getStrideSpeedPerTick(), 0.12D, 0.34D), distance);
+        double probeX = current.x + heading.x * stepDistance;
+        double probeZ = current.z + heading.z * stepDistance;
         SurfaceNode support = nearestSurface(Mth.floor(probeX), Mth.floor(probeZ), current.y);
         if (support == null) {
+            support = nearestSurface(Mth.floor(current.x), Mth.floor(current.z), current.y);
+        }
+        if (support == null) {
             entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false);
+            entity.setWalkerMotion(gaitPhase, false, gaitRate);
             return false;
         }
 
         double heightDelta = support.y() - current.y;
         if (heightDelta > 1.1D || heightDelta < -1.35D) {
             entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false);
+            entity.setWalkerMotion(gaitPhase, false, gaitRate);
             return false;
         }
 
-        // Advance the same authoritative sequential three-leg phase used by the normal route.
-        // World-space planted feet, not the player vector, determine the chassis displacement.
         gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
         updateFootCycle(support.y());
-        Vec3 supportedBody = calculateBodyFromSupport();
-        if (supportedBody == null) {
+        double moveY = Mth.clamp(heightDelta * 0.22D, -0.055D, 0.075D);
+        Vec3 next = current.add(heading.x * stepDistance, moveY, heading.z * stepDistance);
+        if (!bodyClearAt(next.x, next.y, next.z)) {
             entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false);
-            return false;
-        }
-
-        double dy = supportedBody.y - current.y;
-        Vec3 horizontalStep = calculateForwardStep(
-                current, supportedBody, getStrideSpeedPerTick() * 0.96D);
-        double moveY = Mth.clamp(dy * 0.22D, -0.055D, 0.075D);
-        Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
-
-        if (Math.abs(horizontalStep.x) + Math.abs(moveY) + Math.abs(horizontalStep.z) < 0.0005D
-                || !bodyClearAt(next.x, next.y, next.z)) {
-            entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false);
+            entity.setWalkerMotion(gaitPhase, false, gaitRate);
             return false;
         }
 
