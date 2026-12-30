@@ -87,11 +87,11 @@ public final class TripodEntity extends IronGolem {
                 anchors.getDouble(key + "z"));
     }
 
-    void setWalkerFootAnchors(Vec3[] anchors) {
+    void setWalkerFootAnchors(Vec3[] anchors, boolean[] validAnchors) {
         CompoundTag synchronizedAnchors = new CompoundTag();
         for (int i = 0; i < 6; i++) {
             Vec3 anchor = anchors[i];
-            if (anchor == null) {
+            if (!validAnchors[i] || anchor == null) {
                 continue;
             }
             String key = "foot_" + i + "_";
