@@ -47,7 +47,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     // The 20.25x source model renders at approximately 81 blocks tall.
     private static final float MODEL_SCALE = TripodScale.MODEL_SCALE;
     private static final float MOTION_SCALE = MODEL_SCALE / 12.0F;
-    private static final float ROOT_Y = -259.10F * (MODEL_SCALE / 9.0F);
+    // Calibrated against the three rotated Blockbench leg-beam endpoints. The previous
+    // -259.10 offset lifted the hips about 14.7 blocks beyond the legs' full IK reach,
+    // so the solver had to clamp planted feet short of the ground. This root places
+    // the three sole endpoints around the entity's ground plane (within about half a block).
+    private static final float ROOT_Y = -154.40F * (MODEL_SCALE / 9.0F);
     private static final float FOOT_SCALE = TripodScale.FOOT_SCALE;
     private static final float[] FOOT_LOCAL_X = {
             -1.510F * FOOT_SCALE, -0.134F * FOOT_SCALE, 2.048F * FOOT_SCALE
@@ -1037,7 +1041,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             Vec3 target = cache.swingTargets[index];
             Vec3 blended = start.lerp(target, reach);
             Vec3 sideArc = TripodSurfaceWalker.swingSideOffset(index, swing, entity.getYRot());
-            float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.18F);
+            float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.32F);
             double lift = TripodSurfaceWalker.STEP_LIFT
                     * TripodSurfaceWalker.swingLiftFactor(swing)
                     * (1.0D + (pace - 1.0D) * 0.08D);
@@ -1333,8 +1337,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float targetWalk = entity.isWalkerMoving() ? 1.0F : 0.0F;
         contacts.walkBlend = Mth.lerp(0.12F, contacts.walkBlend, targetWalk);
         float walk = contacts.walkBlend;
-        float gaitSpeed = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.18F);
-        float fastBlend = Mth.clamp((gaitSpeed - 0.80F) / 0.38F, 0.0F, 1.0F);
+        float gaitSpeed = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.32F);
+        float fastBlend = Mth.clamp((gaitSpeed - 0.80F) / 0.52F, 0.0F, 1.0F);
         float cycle = getRenderGaitPhase(entity, contacts, ageInTicks);
         updateTurnInertia(entity, contacts, ageInTicks);
         float turnLoad = Mth.clamp(contacts.turnVelocity / 2.45F, -1.0F, 1.0F);
