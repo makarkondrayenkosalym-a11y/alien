@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 2.7.0
+**Version:** 2.8.0
+
+## 2.8.0 — Heavier cinematic gait
+- Expanded the planted-foot sweep from 46 to 50 blocks and the recovery lift from 5.70 to 6.80 blocks, while retaining the slow 280-tick three-leg travelling wave.
+- Reworked the shared server/client swing curve into distinct phases: delayed toe lift while the knee folds, long forward extension, a suspended high hold, and a faster final drop onto a confirmed surface.
+- Added a visible weight-transfer preload before a leg leaves the ground, stronger chassis compression on footfall, and a delayed damped rebound after impact.
+- Server world-space anchors and client FABRIK IK use the same reach/lift curves, keeping the longer cinematic step synchronized with real support contacts.
 
 ## 2.7.0 — Heat-ray combat and destructive impacts
 - Added a long-range thermal lance fired from the elevated sensor: the tripod visibly telegraphs a 48-tick charge, then sustains the beam for 18 ticks.
@@ -18,7 +24,7 @@
 
 ## 2.5.0 — 72-block cinematic scale
 - Enlarged the original three-leg Blockbench rig from 15× to 18×: approximately 72 blocks tall, with matching 24×72-block registered bounds and expanded render culling/shadow coverage.
-- Increased the planted-foot sweep from 40 to 46 blocks and the recovery lift from 4.75 to 5.70 blocks. The longer reach is still driven by the same slow, synchronized 280-tick gait and confirmed surface contacts.
+- Increased the planted-foot sweep to 46 blocks and the recovery lift to 5.70 blocks. The longer reach is still driven by the same slow, synchronized 280-tick gait and confirmed surface contacts.
 - Expanded vertical surface-route tolerance to 13 blocks up / 12 down, with wider sampling around the enlarged feet. The walker still queries loaded terrain only and refuses unsupported landings.
 - Increased the stomp shockwave footprint and dust volume to match the machine's new mass; the original user-authored model and three-leg silhouette remain intact.
 
