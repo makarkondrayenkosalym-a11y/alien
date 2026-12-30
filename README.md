@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.1.3
+**Version:** 3.1.4
+
+## 3.1.4 — Pole-stabilized three-joint IK
+- The solver now derives each leg's bend plane from its actual authored hip-to-knee offset instead of assuming a fixed X direction. This accounts for the unusual rear `bone6` rotation as well as the left/right splay.
+- Both internal joints are kept on that pole plane during FABRIK iterations. This prevents a nearly straight leg from rolling through its reach axis and choosing the opposite bend solution, which can make a rear knee or hock kick upward even when its foot target is on the ground.
+- Added a safe fallback pole based on the axis least aligned with the reach direction, avoiding a zero bend vector when a leg points along the prior fallback axis.
+- Preserves the full toe-chain measurements, original approximately 81-block rig height, 24-block planted sweep and server-authoritative ground anchors.
 
 ## 3.1.3 — Full toe-chain ground IK
 - Replaced the incorrect 11-block lower-link approximation with the measured ankle-to-sole vectors from all three original Blockbench feet (about 28.7–29.4 blocks each). The actual authored toe geometry is now part of the IK reach calculation rather than being ignored.
@@ -65,4 +71,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.3\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.4\`.
