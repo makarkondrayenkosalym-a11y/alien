@@ -770,11 +770,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         return cache;
     }
 
-    private static SurfaceContact findFootSurface(TripodEntity entity, int legIndex) {
+    private SurfaceContact findFootSurface(TripodEntity entity, int legIndex) {
         // Transform the actual Blockbench sole center into world space.
-        float renderYaw = (180.0F - renderYaw) * Mth.DEG_TO_RAD;
-        float cos = Mth.cos(renderYaw);
-        float sin = Mth.sin(renderYaw);
+        float localYaw = (180.0F - this.renderYaw) * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(localYaw);
+        float sin = Mth.sin(localYaw);
         float phase = (entity.getWalkerGaitPhase() + LEG_PHASE[legIndex]) % Mth.TWO_PI;
         if (phase < 0.0F) {
             phase += Mth.TWO_PI;
@@ -795,11 +795,11 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         return findFootSurfaceAt(entity, footX, footZ, renderY);
     }
 
-    private static SurfaceContact findFootSurfaceAt(TripodEntity entity, double footX,
+    private SurfaceContact findFootSurfaceAt(TripodEntity entity, double footX,
                                                      double footZ, double entityY) {
-        float renderYaw = (180.0F - renderYaw) * Mth.DEG_TO_RAD;
-        float cos = Mth.cos(renderYaw);
-        float sin = Mth.sin(renderYaw);
+        float localYaw = (180.0F - this.renderYaw) * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(localYaw);
+        float sin = Mth.sin(localYaw);
 
         double bestGroundScore = Double.MAX_VALUE;
         double bestGroundY = entityY;
@@ -948,9 +948,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private void updatePlantedFoot(TripodEntity entity, SurfaceCache cache, int index,
                                    float step, float stanceEnd, float walk) {
-        float renderYaw = (180.0F - renderYaw) * Mth.DEG_TO_RAD;
-        float cos = Mth.cos(renderYaw);
-        float sin = Mth.sin(renderYaw);
+        float localYaw = (180.0F - this.renderYaw) * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(localYaw);
+        float sin = Mth.sin(localYaw);
         double entityX = renderX;
         double entityY = renderY;
         double entityZ = renderZ;
@@ -1087,9 +1087,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                                   float worldSlopeX, float worldSlopeZ,
                                   boolean swinging, float swingProgress) {
         // Convert the locked world-space sole point into the model's assembly coordinates.
-        float renderYaw = (180.0F - renderYaw) * Mth.DEG_TO_RAD;
-        float cos = Mth.cos(renderYaw);
-        float sin = Mth.sin(renderYaw);
+        float localYaw = (180.0F - this.renderYaw) * Mth.DEG_TO_RAD;
+        float cos = Mth.cos(localYaw);
+        float sin = Mth.sin(localYaw);
         double dx = worldFoot.x - renderX;
         double dz = worldFoot.z - renderZ;
         float localX = (float) (cos * dx - sin * dz) * 16.0F;
