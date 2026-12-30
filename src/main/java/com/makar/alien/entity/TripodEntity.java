@@ -24,11 +24,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
@@ -47,6 +50,14 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> DATA_GAIT_RATE =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> DATA_HEAT_RAY_STATE =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> DATA_HEAT_RAY_PROGRESS =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final int HEAT_RAY_CHARGE_TICKS = 48;
+    private static final int HEAT_RAY_FIRE_TICKS = 18;
+    private static final double HEAT_RAY_RANGE = 112.0D;
+    private static final double HEAT_RAY_RADIUS = 2.65D;
     private static final EntityDataAccessor<Integer> DATA_SWING_LEG =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_SWING_ACTIVE =
@@ -67,6 +78,11 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final float DEFAULT_GAIT_RATE = 0.02243995F;
     private int hornCooldown = 20 * 18;
+    private int heatRayCooldown = 20 * 5;
+    private int heatRayChargeTicks;
+    private int heatRayFireTicks;
+    private LivingEntity heatRayTarget;
+    private Vec3 heatRayLockedPoint;
     private int stepCounter;
     private final TripodSurfaceWalker surfaceWalker = new TripodSurfaceWalker(this);
 
@@ -83,6 +99,8 @@ public final class TripodEntity extends IronGolem {
         this.entityData.define(DATA_GAIT_PHASE, 0.0F);
         this.entityData.define(DATA_WALKING, false);
         this.entityData.define(DATA_GAIT_RATE, DEFAULT_GAIT_RATE);
+        this.entityData.define(DATA_HEAT_RAY_STATE, 0);
+        this.entityData.define(DATA_HEAT_RAY_PROGRESS, 0.0F);
         this.entityData.define(DATA_SWING_LEG, -1);
         this.entityData.define(DATA_SWING_ACTIVE, false);
         this.entityData.define(DATA_SWING_ORIGIN, new BlockPos(0, 0, 0));
@@ -104,6 +122,15 @@ public final class TripodEntity extends IronGolem {
 
     public float getWalkerGaitRate() {
         return this.entityData.get(DATA_GAIT_RATE);
+    }
+
+    /** 0 = idle, 1 = charging, 2 = firing. Synchronized for client-side weapon animation. */
+    public int getHeatRayState() {
+        return this.entityData.get(DATA_HEAT_RAY_STATE);
+    }
+
+    public float getHeatRayProgress() {
+        return this.entityData.get(DATA_HEAT_RAY_PROGRESS);
     }
 
     public Vec3 getWalkerSwingStart(int leg) {
@@ -193,6 +220,7 @@ public final class TripodEntity extends IronGolem {
 
         if (!this.level().isClientSide && !this.isDeadOrDying()) {
             this.surfaceWalker.tick();
+            tickHeatRay();
             if (this.hornCooldown > 0) {
                 this.hornCooldown--;
             }
@@ -282,8 +310,8 @@ public final class TripodEntity extends IronGolem {
             serverLevel.sendParticles(ParticleTypes.POOF, impactCenter.x, impactCenter.y + 0.12D,
                     impactCenter.z, 30, 1.65D, 0.22D, 1.65D, 0.024D);
         }
-        final double impactRadius = 11.4D;
-        final double impactHeight = 5.4D;
+        final double impactRadius = 15.5D;
+        final double impactHeight = 6.4D;
         AABB affectedArea = new AABB(
                 impactCenter.x - impactRadius, impactCenter.y - impactHeight, impactCenter.z - impactRadius,
                 impactCenter.x + impactRadius, impactCenter.y + impactHeight, impactCenter.z + impactRadius);
@@ -308,14 +336,250 @@ public final class TripodEntity extends IronGolem {
             double distance = Math.sqrt(distanceSqr);
             // A planted leg is a true physical attack, not just a cosmetic push.
             // The damage falls off toward the edge of the contact shockwave.
-            float stompDamage = (float) (42.0D - 20.0D * (distance / impactRadius));
+            float stompDamage = (float) (52.0D - 25.0D * (distance / impactRadius));
             nearby.hurt(this.damageSources().mobAttack(this), stompDamage);
 
-            double strength = (1.0D - distance / impactRadius) * 1.42D;
+            double strength = (1.0D - distance / impactRadius) * 1.78D;
             if (nearby.isPushable()) {
                 nearby.push(dx / distance * strength, 0.24D * strength, dz / distance * strength);
             }
         }
+    }
+
+    /**
+     * The sensor charges a long-range thermal lance before firing a sustained beam.
+     * Charging and firing state are synchronized so a renderer can animate the weapon,
+     * while the authoritative ray, damage and terrain interaction stay on the server.
+     */
+    private void tickHeatRay() {
+        if (this.heatRayCooldown > 0) {
+            this.heatRayCooldown--;
+        }
+
+        int state = this.entityData.get(DATA_HEAT_RAY_STATE);
+        if (state == 1) {
+            if (this.heatRayTarget == null || !this.heatRayTarget.isAlive()
+                    || this.heatRayTarget.isSpectator()) {
+                finishHeatRay();
+                this.heatRayCooldown = 20 * 4;
+                return;
+            }
+
+            this.getLookControl().setLookAt(this.heatRayTarget, 12.0F, 12.0F);
+            this.heatRayLockedPoint = this.heatRayTarget.getBoundingBox().getCenter();
+            this.heatRayChargeTicks++;
+            this.entityData.set(DATA_HEAT_RAY_PROGRESS,
+                    Mth.clamp(this.heatRayChargeTicks / (float) HEAT_RAY_CHARGE_TICKS, 0.0F, 1.0F));
+
+            if (this.level() instanceof ServerLevel serverLevel && (this.heatRayChargeTicks & 3) == 0) {
+                Vec3 muzzle = getHeatRayOrigin();
+                serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                        muzzle.x, muzzle.y, muzzle.z, 7, 0.75D, 0.55D, 0.75D, 0.035D);
+                serverLevel.sendParticles(ParticleTypes.END_ROD,
+                        muzzle.x, muzzle.y, muzzle.z, 3, 0.28D, 0.28D, 0.28D, 0.015D);
+            }
+            if (this.heatRayChargeTicks == 1 || this.heatRayChargeTicks % 16 == 0) {
+                this.playSound(AlienMod.TRIPOD_SERVO.get(), 4.2F, 0.48F);
+            }
+
+            if (this.heatRayChargeTicks >= HEAT_RAY_CHARGE_TICKS) {
+                this.entityData.set(DATA_HEAT_RAY_STATE, 2);
+                this.heatRayFireTicks = 0;
+                this.entityData.set(DATA_HEAT_RAY_PROGRESS, 0.0F);
+                this.playSound(AlienMod.TRIPOD_HIT.get(), 8.0F, 0.42F);
+            }
+            return;
+        }
+
+        if (state == 2) {
+            if (this.heatRayTarget != null && this.heatRayTarget.isAlive()
+                    && !this.heatRayTarget.isSpectator()) {
+                this.heatRayLockedPoint = this.heatRayTarget.getBoundingBox().getCenter();
+            }
+            if (this.heatRayLockedPoint == null) {
+                finishHeatRay();
+                return;
+            }
+
+            emitHeatRay(this.heatRayLockedPoint, this.heatRayFireTicks % 6 == 0);
+            this.heatRayFireTicks++;
+            this.entityData.set(DATA_HEAT_RAY_PROGRESS,
+                    this.heatRayFireTicks / (float) HEAT_RAY_FIRE_TICKS);
+            if (this.heatRayFireTicks >= HEAT_RAY_FIRE_TICKS) {
+                finishHeatRay();
+            }
+            return;
+        }
+
+        if (this.heatRayCooldown <= 0) {
+            Player target = this.level().getNearestPlayer(this, HEAT_RAY_RANGE);
+            if (target != null && target.isAlive() && !target.isSpectator()) {
+                double distanceSqr = this.distanceToSqr(target);
+                // The ray is reserved for distant engagements; at close range the planted
+                // feet and their shockwaves become the primary threat.
+                if (distanceSqr >= 22.0D * 22.0D && distanceSqr <= HEAT_RAY_RANGE * HEAT_RAY_RANGE) {
+                    beginHeatRay(target);
+                }
+            }
+        }
+    }
+
+    private void beginHeatRay(Player target) {
+        this.heatRayTarget = target;
+        this.heatRayLockedPoint = target.getBoundingBox().getCenter();
+        this.heatRayChargeTicks = 0;
+        this.heatRayFireTicks = 0;
+        this.heatRayCooldown = 20 * 12;
+        this.entityData.set(DATA_HEAT_RAY_STATE, 1);
+        this.entityData.set(DATA_HEAT_RAY_PROGRESS, 0.0F);
+        this.playSound(AlienMod.TRIPOD_SERVO.get(), 5.0F, 0.40F);
+    }
+
+    private void finishHeatRay() {
+        this.entityData.set(DATA_HEAT_RAY_STATE, 0);
+        this.entityData.set(DATA_HEAT_RAY_PROGRESS, 0.0F);
+        this.heatRayTarget = null;
+        this.heatRayLockedPoint = null;
+        this.heatRayChargeTicks = 0;
+        this.heatRayFireTicks = 0;
+    }
+
+    private Vec3 getHeatRayOrigin() {
+        // The entity's eye height is aligned with the elevated head/sensor of the 72-block rig.
+        return this.getEyePosition().add(0.0D, -0.75D, 0.0D);
+    }
+
+    private void emitHeatRay(Vec3 aimPoint, boolean impactPulse) {
+        Vec3 origin = getHeatRayOrigin();
+        Vec3 toAim = aimPoint.subtract(origin);
+        double aimDistance = toAim.length();
+        if (aimDistance < 0.01D) {
+            return;
+        }
+
+        Vec3 direction = toAim.scale(1.0D / aimDistance);
+        Vec3 requestedEnd = origin.add(direction.scale(Math.min(aimDistance, HEAT_RAY_RANGE)));
+        BlockHitResult blockHit = this.level().clip(new ClipContext(
+                origin, requestedEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        boolean struckBlock = blockHit.getType() != HitResult.Type.MISS;
+        Vec3 beamEnd = struckBlock ? blockHit.getLocation() : requestedEnd;
+        Vec3 beamVector = beamEnd.subtract(origin);
+        double beamLength = beamVector.length();
+        if (beamLength < 0.01D) {
+            return;
+        }
+        Vec3 beamDirection = beamVector.scale(1.0D / beamLength);
+
+        if (this.level() instanceof ServerLevel serverLevel) {
+            // Discrete particles form a visible continuous lance without creating a huge
+            // particle cloud around the entire target area.
+            for (double distance = 0.0D; distance < beamLength; distance += 3.8D) {
+                Vec3 point = origin.add(beamDirection.scale(distance));
+                serverLevel.sendParticles(ParticleTypes.FLAME,
+                        point.x, point.y, point.z, 1, 0.08D, 0.08D, 0.08D, 0.0D);
+            }
+            serverLevel.sendParticles(ParticleTypes.END_ROD,
+                    beamEnd.x, beamEnd.y, beamEnd.z, 5, 0.38D, 0.38D, 0.38D, 0.02D);
+            if (impactPulse) {
+                serverLevel.sendParticles(ParticleTypes.EXPLOSION,
+                        beamEnd.x, beamEnd.y, beamEnd.z, 3, 0.7D, 0.55D, 0.7D, 0.0D);
+                serverLevel.sendParticles(ParticleTypes.SMOKE,
+                        beamEnd.x, beamEnd.y, beamEnd.z, 26, 1.15D, 0.85D, 1.15D, 0.045D);
+                serverLevel.sendParticles(ParticleTypes.FLAME,
+                        beamEnd.x, beamEnd.y, beamEnd.z, 34, 0.85D, 0.65D, 0.85D, 0.025D);
+            }
+        }
+
+        if (!impactPulse) {
+            return;
+        }
+
+        AABB beamBounds = new AABB(origin, beamEnd).inflate(HEAT_RAY_RADIUS);
+        for (LivingEntity victim : this.level().getEntitiesOfClass(
+                LivingEntity.class, beamBounds,
+                candidate -> candidate != this && candidate.isAlive() && !candidate.isSpectator())) {
+            Vec3 center = victim.getBoundingBox().getCenter();
+            double alongBeam = center.subtract(origin).dot(beamDirection);
+            if (alongBeam < 0.0D || alongBeam > beamLength) {
+                continue;
+            }
+
+            Vec3 nearestPoint = origin.add(beamDirection.scale(alongBeam));
+            if (center.distanceToSqr(nearestPoint) > HEAT_RAY_RADIUS * HEAT_RAY_RADIUS) {
+                continue;
+            }
+
+            float damage = victim == this.heatRayTarget ? 24.0F : 16.0F;
+            if (victim.hurt(this.damageSources().mobAttack(this), damage)) {
+                victim.setSecondsOnFire(6);
+                if (victim.isPushable()) {
+                    Vec3 knockback = victim.position().subtract(origin);
+                    Vec3 horizontal = new Vec3(knockback.x, 0.0D, knockback.z);
+                    if (horizontal.lengthSqr() > 0.0001D) {
+                        horizontal = horizontal.normalize().scale(0.48D);
+                        victim.push(horizontal.x, 0.22D, horizontal.z);
+                    }
+                }
+            }
+        }
+
+        // If the ray reaches the aimed entity rather than a wall, its thermal bloom bites
+        // into the ground just behind the target. Block entities and unbreakable blocks are
+        // never touched; each pulse has a strict destruction cap.
+        Vec3 impactCenter = struckBlock ? beamEnd : beamEnd.add(0.0D, -1.0D, 0.0D);
+        scorchImpact(impactCenter);
+    }
+
+    private void scorchImpact(Vec3 impact) {
+        BlockPos center = BlockPos.containing(impact);
+        int broken = 0;
+        for (int dx = -2; dx <= 2 && broken < 36; dx++) {
+            for (int dy = -2; dy <= 2 && broken < 36; dy++) {
+                for (int dz = -2; dz <= 2 && broken < 36; dz++) {
+                    if (dx * dx + dy * dy + dz * dz > 6) {
+                        continue;
+                    }
+                    BlockPos pos = center.offset(dx, dy, dz);
+                    if (!this.level().hasChunkAt(pos)) {
+                        continue;
+                    }
+
+                    BlockState state = this.level().getBlockState(pos);
+                    if (state.isAir() || state.hasBlockEntity() || !isHeatRayBreakable(state)) {
+                        continue;
+                    }
+                    float hardness = state.getDestroySpeed(this.level(), pos);
+                    if (hardness < 0.0F || hardness > 3.5F) {
+                        continue;
+                    }
+
+                    this.level().levelEvent(2001, pos, Block.getId(state));
+                    if (this.level().destroyBlock(pos, false, this)) {
+                        broken++;
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean isHeatRayBreakable(BlockState state) {
+        return state.is(BlockTags.LOGS)
+                || state.is(BlockTags.LEAVES)
+                || state.is(BlockTags.PLANKS)
+                || state.is(BlockTags.WOOL)
+                || state.is(BlockTags.BASE_STONE_OVERWORLD)
+                || state.is(Blocks.COBBLESTONE)
+                || state.is(Blocks.BRICKS)
+                || state.is(Blocks.STONE_BRICKS)
+                || state.is(Blocks.GLASS)
+                || state.is(Blocks.GLASS_PANE)
+                || state.is(Blocks.COBWEB)
+                || state.is(Blocks.HAY_BLOCK)
+                || state.is(Blocks.SAND)
+                || state.is(Blocks.GRAVEL)
+                || state.is(Blocks.ICE)
+                || state.is(Blocks.PACKED_ICE)
+                || state.is(Blocks.SNOW_BLOCK);
     }
 
     @Override
