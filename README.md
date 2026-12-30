@@ -1,18 +1,17 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.0.3
+**Version:** 3.0.4
 
-## 3.0.3 — Dynamic airborne hock articulation
-- The four-section leg solver now receives the authoritative swing state and normalized swing progress for each leg.
-- The second knee / hock folds progressively through the airborne arc, reaches its strongest bend around mid-swing, then releases toward touchdown. The planted-leg pose retains its stable support bend.
-- The foot still solves to the same synchronized world-space landing anchor; link lengths and terrain-aligned sole orientation remain intact.
-- This is a client-side pose refinement only. Server gait timing, landing selection, collision and footfall damage are unchanged.
+## 3.0.4 — Continuous grounded locomotion
+- The gait cycle is shortened from 300 to 120 ticks, the stride is reduced to 24 blocks and toe lift to 4 blocks. The leg now completes a smooth lift-reach-plant arc without a long suspended pause.
+- When the surface graph cannot connect a route, the walker uses a short collision-checked ground step and continues its synchronized gait instead of freezing in place.
+- The large three-legged rig, world-space foot anchors, collision checks and terrain-aware balance are retained.
 - Forge 1.20.1 / 47.2.0 / Java 17. CI build and live-game animation testing are required.
 
 ## Three-leg surface gait (current 3.0.x rig)
 - The exact Blockbench rig has three active mechanical legs: bone10, bone6 and bone11. There are no hidden spare support legs.
 - One leg at most is in recovery at a time; the other two remain planted on sampled collision surfaces. The 72% stance / 28% swing split and 120-degree phase spacing guarantee non-overlapping swing windows.
-- The travelling wave uses a 56.25-block planted sweep, 7.65-block toe lift, 3.10-block outward recovery arc and 300-tick base cycle.
+- The travelling wave uses a 24-block planted sweep, 4-block toe lift, 3.10-block outward recovery arc and 120-tick base cycle.
 - Server world-space anchors determine the real landing points and footfall effects. Surface queries inspect loaded collision shapes only; unsupported landings are rejected and chunks are never force-loaded.
 - Client FABRIK solves the four-part mechanical strut to the same synchronized foot anchor. The sole aligns to sampled slopes, while the chassis balances over the two actual support contacts.
 - The support centroid includes terrain-contact offsets and is eased over time. Chassis lean, pitch and fore/aft weight transfer now respond to the real contact points rather than only the neutral model pivots.
@@ -34,4 +33,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.3\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.4\`.
