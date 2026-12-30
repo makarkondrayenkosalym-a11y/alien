@@ -23,7 +23,13 @@ class TripodGaitControllerTest {
                 if (sample.swinging) {
                     swinging++;
                     assertTrue(sample.swingProgress >= 0.0F && sample.swingProgress <= 1.0F);
+                    if (sample.stage == TripodGaitController.Stage.LOAD) {
+                        assertTrue(sample.supportWeight == 0.0F);
+                    }
                 } else {
+                    if (sample.stage == TripodGaitController.Stage.UNLOAD) {
+                        assertTrue(sample.supportWeight < 0.5F);
+                    }
                     supporting++;
                     assertTrue(sample.stanceProgress >= 0.0F && sample.stanceProgress <= 1.0F);
                 }
