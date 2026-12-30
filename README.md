@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 2.4.0
+**Version:** 2.5.0
+
+## 2.5.0 — 72-block cinematic scale
+- Enlarged the original three-leg Blockbench rig from 15× to 18×: approximately 72 blocks tall, with matching 24×72-block registered bounds and expanded render culling/shadow coverage.
+- Increased the planted-foot sweep from 40 to 46 blocks and the recovery lift from 4.75 to 5.70 blocks. The longer reach is still driven by the same slow, synchronized 280-tick gait and confirmed surface contacts.
+- Expanded vertical surface-route tolerance to 13 blocks up / 12 down, with wider sampling around the enlarged feet. The walker still queries loaded terrain only and refuses unsupported landings.
+- Increased the stomp shockwave footprint and dust volume to match the machine's new mass; the original user-authored model and three-leg silhouette remain intact.
 
 ## 2.4.0 — Colossal film-scale pass
 - Enlarged the original three-leg model from 12× to 15×: approximately 60 blocks tall, with a 20×60-block registered body volume and matching culling/shadow dimensions.
@@ -15,7 +21,7 @@
 - Spawn command: \`/summon alien:tripod\`
 - Adds the missing inventory model for the tripod spawn egg, using the vanilla spawn-egg template.
 - The entity inherits from Minecraft's \`IronGolem\` class and uses \`MobCategory.MISC\`.
-- Visual model scale: 15.0×. The rendered walker is roughly 60 blocks tall. Its registered selection bounds are 20 blocks wide × 60 blocks tall, and the render culling region is expanded around the long reaching feet.
+- Visual model scale: 18.0×. The rendered walker is roughly 72 blocks tall. Its registered selection bounds are 24 blocks wide × 72 blocks tall, and the render culling region is expanded around the long reaching feet.
 
 ## Articulated movement
 - The supplied exxxe.bbmodel contains exactly three articulated leg groups. Each receives four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an independently animated second knee joint.
@@ -25,8 +31,8 @@
 - Knee and ankle rotate in opposition during lift-off and landing. Small mechanical hubs cover the new hinge points.
 - The current film-style gait uses three active legs in a 120-degree travelling wave, with a long planted sweep, a high lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
 - Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis transfers its weight onto the two planted feet while the third leg reaches, and the foot IK keeps each sole anchored.
-- While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 13 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
-- A dedicated 3D surface graph searches loaded block collision tops, including ordinary terrain, logs and leaves. The pathfinder can link connected surfaces with rises up to 11 blocks and drops up to 10 blocks; it prefers safe clearances for the compact chassis and does not load new chunks.
+- While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 16 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
+- A dedicated 3D surface graph searches loaded block collision tops, including ordinary terrain, logs and leaves. The pathfinder can link connected surfaces with rises up to 13 blocks and drops up to 12 blocks; it prefers safe clearances for the compact chassis and does not load new chunks.
 - Locomotion is driven by three persistent world-space foot anchors. Two planted legs hold the chassis while the third lifts, reaches forward, samples a real collision top and locks onto it before the next leg begins its swing.
 - The body position is calculated from the two planted world-space supports rather than being moved by vanilla ground navigation. It follows the height of the supports gradually, allowing actual traversal up connected trunks/branches and down onto lower surfaces when a reachable top exists.
 - The gait clock is synchronized from server to client, so the rendered lift/plant timing follows the actual body traversal instead of relying on a separate limb-swing estimate.
@@ -37,7 +43,7 @@
 ## Foot-to-world interaction
 - Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
 - The contact patch clears fragile vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines) across a broad 5×5 footprint; sturdy blocks, logs, leaves, buildings and block entities remain untouched. It does not break the supporting block, logs, leaves, stone, buildings or block entities.
-- A planted foot now delivers heavy stomp damage (38 at the center, falling to 20 near the edge) and radial knockback to living entities within a 9.5-block radius. Each confirmed plant also sends a broad cloud/impact particle burst and clears fragile growth under its sole. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within the leg's practical strike envelope (up to 21.25 blocks from the support body), the next swinging leg predicts a short movement lead and targets the player's sampled ground position; the client receives the same exact start and landing point from the server.
+- A planted foot now delivers heavy stomp damage (42 at the center, falling to 22 near the edge) and radial knockback to living entities within an 11.4-block radius. Each confirmed plant also sends a broad cloud/impact particle burst and clears fragile growth under its sole. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within the leg's practical strike envelope (up to 21.25 blocks from the support body), the next swinging leg predicts a short movement lead and targets the player's sampled ground position; the client receives the same exact start and landing point from the server.
 - The 2.3.0 gait kept a 32-block sweep, a brief knee-loading pause, a long extension and a late controlled drop. In 2.4.0 the complete rig grows to 15× (about 60 blocks tall), the stride expands to 40 blocks and the lifted sole reaches 4.75 blocks. Server foot anchors and client model offsets both use the same 15× scale. The tower now transfers more mass into each landing, settles lower and recoils with a heavier delayed response; the top sensor performs a slower, wider independent scan.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
