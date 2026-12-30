@@ -9,7 +9,7 @@
 - Spawn command: \`/summon alien:tripod\`
 - Adds the missing inventory model for the tripod spawn egg, using the vanilla spawn-egg template.
 - The entity inherits from Minecraft's \`IronGolem\` class and uses \`MobCategory.MISC\`.
-- Visual model scale: 12.0×. The rendered walker is roughly 48 blocks tall. Its registered selection/collision bounds now cover a 12-block-wide × 36-block-tall silhouette, replacing the old 2.2 × 3.6 core that made the visible legs and upper body impossible to target consistently.
+- Visual model scale: 12.0×. The rendered walker is roughly 48 blocks tall. Its registered selection bounds are 16 blocks wide × 48 blocks tall, and the render culling region is expanded around the long reaching feet.
 
 ## Articulated movement
 - The supplied exxxe.bbmodel contains exactly three articulated leg groups. Each receives four rigid beam sections and a hip → knee → hock → ankle hierarchy, with an independently animated second knee joint.
@@ -19,8 +19,8 @@
 - Knee and ankle rotate in opposition during lift-off and landing. Small mechanical hubs cover the new hinge points.
 - The current film-style gait uses three active legs in a 120-degree travelling wave, with a long planted sweep, a high lifted recovery arc, delayed knee folding and ankle counter-rotation against both hip and knee motion.
 - Hip swing starts at the real top joint of each strut; side splay is controlled separately. The chassis transfers its weight onto the two planted feet while the third leg reaches, and the foot IK keeps each sole anchored.
-- While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 7.5 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
-- A dedicated 3D surface graph searches loaded block collision tops, including ordinary terrain, logs and leaves. The pathfinder can link connected surfaces with rises up to 7 blocks and drops up to 6 blocks; it prefers safe clearances for the compact chassis and does not load new chunks.
+- While rendering, each foot samples real collision-shape tops around its actual sole center. It can adapt to uneven blocks, logs and leaf-canopy collision surfaces up to about 10.5 blocks above the entity's foot plane. The leg folds at the hip and knee, shifts the ankle, and repositions the sole rather than simply stretching the last segment. Samples are cached for three game ticks to limit client cost.
+- A dedicated 3D surface graph searches loaded block collision tops, including ordinary terrain, logs and leaves. The pathfinder can link connected surfaces with rises up to 9 blocks and drops up to 8 blocks; it prefers safe clearances for the compact chassis and does not load new chunks.
 - Locomotion is driven by three persistent world-space foot anchors. Two planted legs hold the chassis while the third lifts, reaches forward, samples a real collision top and locks onto it before the next leg begins its swing.
 - The body position is calculated from the two planted world-space supports rather than being moved by vanilla ground navigation. It follows the height of the supports gradually, allowing actual traversal up connected trunks/branches and down onto lower surfaces when a reachable top exists.
 - The gait clock is synchronized from server to client, so the rendered lift/plant timing follows the actual body traversal instead of relying on a separate limb-swing estimate.
@@ -31,7 +31,7 @@
 ## Foot-to-world interaction
 - Every completed server-side foot placement produces a ground-contact debris burst using the actual support block's particle state.
 - The contact patch clears only small vegetation (flowers, saplings, tall grass, ferns, dead bushes and vines). It does not break the supporting block, logs, leaves, stone, buildings or block entities.
-- A planted foot now delivers heavy stomp damage (34 at the center, falling to 18 near the edge) and radial knockback to living entities within an 8-block radius. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within striking distance, the next swinging leg predicts a short movement lead and aims its landing near the player's ground position; the point must still resolve to a loaded collision surface.
+- A planted foot now delivers heavy stomp damage (34 at the center, falling to 18 near the edge) and radial knockback to living entities within an 8-block radius. The strike is centered on the exact world-space sole contact, not the containing block center. Failed surface probes cannot emit fake impacts or damage. When a player is within roughly 20 blocks, the next swinging leg predicts a short movement lead and targets the player's sampled ground position; the client receives the same exact start and landing point from the server.
 - The 2.2.0 film-scale gait spans a 32-block foot sweep, with the leading sole reaching roughly 16–20 blocks ahead. The chassis is pulled toward the planted support feet while the lifted leg reaches, straightens and folds through the knee/hock chain. A 250-tick gait cycle keeps the motion deliberate and heavy; the foot endpoints are synchronized from server to client so the visible landing matches the real stomp.
 - Footstep reactions are tied to the same planted-foot cycle used by the surface walker, rather than a separate cosmetic animation timer.
 
@@ -40,7 +40,7 @@
 - Each leg now has a hip, primary knee, secondary knee/hock and ankle pivot; the added hock has its own bearing collar and moves as a true child joint.
 - The contact solver uses a three-link FABRIK chain so the hip, both knees and ankle respond together to the world-space planted-foot anchor without stretching the struts.
 - The final ankle segment counter-rotates against the sampled ground normal to keep the sole planted on slopes, stairs and irregular collision shapes.
-- Swing feet rise through a 3.20-block eased recovery arc, giving the machine a deliberate heavy step without an exaggerated hop.
+- Swing feet rise through a 3.20-block eased recovery arc, giving the machine a high, deliberate heavy step.
 - The three-leg travelling wave remains synchronized with the server gait phase; unsupported landing points are never invented.
 
 ## Independent sensor tracking and heavy turning
@@ -49,9 +49,9 @@
 - Chassis yaw is limited to 1.45 degrees per tick so a colossal walker turns deliberately rather than snapping like a small mob.
 
 ## Pursuit and collision bounds
-- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination more frequently and closes to a 14.5-block body stand-off; the long forward leg reaches well beyond it lets the leading sole strike into that approach space.
+- The player-follow goal calculates its approach point from the direction between the walker and the player, not from the player's look vector. It refreshes its destination and closes to a 14.5-block body stand-off; the 32-block planted sweep lets the leading sole reach roughly 16–20 blocks ahead.
 - If the 3D surface graph temporarily cannot connect the current position to the destination, the walker attempts a slow ground-following step. Every fallback step requires a sampled collision surface, a small height change and a clear central chassis; it will not cross gaps, solid walls or unloaded chunks.
-- Entity dimensions are 16 × 48 blocks, covering the full visible body and the three-leg footprint for F3+B, picking and projectile/entity hit tests. The renderer shadow radius is increased to match the larger silhouette.
+- Entity dimensions are 16 × 48 blocks, the render culling region is expanded around the extended legs, and the renderer shadow radius is enlarged for the cinematic scale.
 
 ## Combat compatibility
 - The custom attribute set now includes armor toughness (8.0) as well as armor. This prevents damage handlers in combat integrations from throwing `Can't find attribute minecraft:generic.armor_toughness` when the tripod is hit by melee weapons or TaCZ projectiles.
