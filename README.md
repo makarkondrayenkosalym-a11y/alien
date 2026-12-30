@@ -1,6 +1,11 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.1.6
+**Version:** 3.1.7
+
+## 3.1.7 — Hock-side lock and safe reach envelope
+- Added a second, independent pole-side correction for the hock. The knee and hock can no longer settle on opposite sides of their intended bend plane after a near-straight FABRIK solve; the correction is a 180-degree rotation around the knee-to-ankle axis and preserves both adjoining link lengths.
+- Changed the planted sweep from 24 to 18 blocks. Geometry measurements showed that the unusual bone6 limb had only about 3.2 model pixels of reach reserve at the old 24-block stride endpoint, leaving no tolerance for chassis pitch or uneven ground. The new 18-block sweep gives it roughly 24 pixels of reserve while retaining a 9-block forward reach.
+- Keeps the full toe vectors, 81-block rig height, ground-locked support anchors and synchronized gait timing.
 
 ## 3.1.6 — Mirrored-knee singularity guard
 - Added a final pole-side check after the 3-link FABRIK solve. If the knee converges to the mirrored solution near full extension, the knee and hock are reflected together through the reach axis onto the authored bend side.
@@ -60,7 +65,7 @@
 ## Three-leg surface gait (current 3.1.x rig)
 - The exact Blockbench rig has three active mechanical legs: bone10, bone6 and bone11. There are no hidden spare support legs.
 - One leg at most is in recovery at a time; the other two remain planted on sampled collision surfaces. The 70% stance / 30% swing split and 120-degree phase spacing guarantee non-overlapping swing windows.
-- The travelling wave uses a 24-block planted sweep, 5-block toe lift, 2.8-block outward recovery arc and 160-tick base cycle.
+- The travelling wave uses an 18-block planted sweep, 5-block toe lift, 2.8-block outward recovery arc and 160-tick base cycle.
 - Server world-space anchors determine the real landing points and footfall effects. Surface queries inspect loaded collision shapes only; unsupported landings are rejected and chunks are never force-loaded.
 - Client FABRIK solves the four-part mechanical strut to the same synchronized foot anchor. The sole aligns to sampled slopes, while the chassis balances over the two actual support contacts.
 - The support centroid includes terrain-contact offsets and is eased over time. Chassis lean, pitch and fore/aft weight transfer now respond to the real contact points rather than only the neutral model pivots.
@@ -82,4 +87,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.6\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.1.7\`.
