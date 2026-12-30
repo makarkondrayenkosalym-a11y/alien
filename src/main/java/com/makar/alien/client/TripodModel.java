@@ -116,6 +116,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     // Weak entity keys prevent cache leaks and stale data when Minecraft reuses entity IDs.
     private final Map<TripodEntity, SurfaceCache> surfaceCache = new WeakHashMap<>();
 
+    // IK is evaluated against the same interpolated transform used by Minecraft's renderer.
+    private double renderX;
+    private double renderY;
+    private double renderZ;
+    private float renderYaw;
+    private float renderPartialTicks;
+
+
     public TripodModel(ModelPart root) {
         this.root = root;
         this.assembly = root.getChild("bb_model");
@@ -670,6 +678,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private boolean supportCenterInitialized;
         private boolean turnInitialized;
         private boolean initialized;
+        private int interpolatedSwingLeg = -1;
+        private float previousSwingProgress;
+        private float latestSwingProgress;
+        private boolean swingProgressInitialized;
     }
 
     private static final class SurfaceContact {
@@ -707,7 +719,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     // and depressions while still being a valid planted support.
                     SurfaceContact sampled = findFootSurfaceAt(
                             entity, serverAnchor.x, serverAnchor.z, serverAnchor.y);
-                    float bodyRelativeHeight = (float) (serverAnchor.y - entity.getY())
+                    float bodyRelativeHeight = (float) (serverAnchor.y - renderY)
                             + sampled.heightDelta;
                     contact = new SurfaceContact(
                             (float) Mth.clamp(bodyRelativeHeight,
@@ -760,7 +772,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private static SurfaceContact findFootSurface(TripodEntity entity, int legIndex) {
         // Transform the actual Blockbench sole center into world space.
-        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float renderYaw = (180.0F - renderYaw) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(renderYaw);
         float sin = Mth.sin(renderYaw);
         float phase = (entity.getWalkerGaitPhase() + LEG_PHASE[legIndex]) % Mth.TWO_PI;
@@ -778,14 +790,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     - swing * TripodSurfaceWalker.STRIDE_LENGTH;
         }
         float localZ = FOOT_LOCAL_Z[legIndex] + strideLocalZ;
-        double footX = entity.getX() + cos * FOOT_LOCAL_X[legIndex] + sin * localZ;
-        double footZ = entity.getZ() - sin * FOOT_LOCAL_X[legIndex] + cos * localZ;
-        return findFootSurfaceAt(entity, footX, footZ, entity.getY());
+        double footX = renderX + cos * FOOT_LOCAL_X[legIndex] + sin * localZ;
+        double footZ = renderZ - sin * FOOT_LOCAL_X[legIndex] + cos * localZ;
+        return findFootSurfaceAt(entity, footX, footZ, renderY);
     }
 
     private static SurfaceContact findFootSurfaceAt(TripodEntity entity, double footX,
                                                      double footZ, double entityY) {
-        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float renderYaw = (180.0F - renderYaw) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(renderYaw);
         float sin = Mth.sin(renderYaw);
 
@@ -936,18 +948,18 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
     private void updatePlantedFoot(TripodEntity entity, SurfaceCache cache, int index,
                                    float step, float stanceEnd, float walk) {
-        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float renderYaw = (180.0F - renderYaw) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(renderYaw);
         float sin = Mth.sin(renderYaw);
-        double entityX = entity.getX();
-        double entityY = entity.getY();
-        double entityZ = entity.getZ();
+        double entityX = renderX;
+        double entityY = renderY;
+        double entityZ = renderZ;
 
         if (cache.poseInitialized) {
             double dx = entityX - cache.lastEntityX;
             double dy = entityY - cache.lastEntityY;
             double dz = entityZ - cache.lastEntityZ;
-            float yawDelta = Math.abs(Mth.wrapDegrees(entity.getYRot() - cache.lastEntityYaw));
+            float yawDelta = Math.abs(Mth.wrapDegrees(renderYaw - cache.lastEntityYaw));
             if (dx * dx + dy * dy + dz * dz > 100.0D || yawDelta > 70.0F) {
                 for (int i = 0; i < cache.anchorInitialized.length; i++) {
                     cache.anchorInitialized[i] = false;
@@ -992,7 +1004,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             cache.swingStarts[index] = cache.footAnchors[index];
 
             // Predict a local endpoint for the brief interval before the server packet arrives.
-            float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
+            float yaw = renderYaw * Mth.DEG_TO_RAD;
             double forwardX = -Mth.sin(yaw);
             double forwardZ = Mth.cos(yaw);
             double targetX = baseWorldX + forwardX * (TripodSurfaceWalker.STRIDE_LENGTH * 0.5D);
@@ -1040,28 +1052,34 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         }
 
         Vec3 worldFoot = cache.footAnchors[index];
+        float activeSwingProgress = isSwing ? swingProgress : 0.0F;
         if (isSwing) {
-            float swing = entity.getWalkerSwingProgress();
-            float reach = TripodSurfaceWalker.swingReach(swing);
+            float reach = TripodSurfaceWalker.swingReach(activeSwingProgress);
             Vec3 start = cache.swingStarts[index];
             Vec3 target = cache.swingTargets[index];
             Vec3 blended = start.lerp(target, reach);
-            Vec3 sideArc = TripodSurfaceWalker.swingSideOffset(index, swing, entity.getYRot());
+            Vec3 sideArc = TripodSurfaceWalker.swingSideOffset(
+                    index, activeSwingProgress, entity.getWalkerSwingYaw());
             float pace = Mth.clamp(entity.getWalkerGaitRate() / TripodSurfaceWalker.GAIT_RATE, 0.80F, 1.32F);
             double lift = TripodSurfaceWalker.STEP_LIFT
-                    * TripodSurfaceWalker.swingLiftFactor(swing)
-                    * (1.0D + (pace - 1.0D) * 0.08D);
+                    * TripodSurfaceWalker.swingLiftFactor(activeSwingProgress)
+                    * (1.0D + (pace - 1.0F) * 0.08D);
             worldFoot = blended.add(sideArc).add(0.0D, lift, 0.0D);
         }
 
+        float solveSlopeX = isSwing
+                ? Mth.lerp(activeSwingProgress, cache.surfaceSlopeX[index], cache.targetSlopeX[index])
+                : cache.surfaceSlopeX[index];
+        float solveSlopeZ = isSwing
+                ? Mth.lerp(activeSwingProgress, cache.surfaceSlopeZ[index], cache.targetSlopeZ[index])
+                : cache.surfaceSlopeZ[index];
         solveAnchoredLeg(entity, index, worldFoot,
-                cache.surfaceSlopeX[index], cache.surfaceSlopeZ[index],
-                isSwing, isSwing ? entity.getWalkerSwingProgress() : 0.0F);
+                solveSlopeX, solveSlopeZ, isSwing, activeSwingProgress);
 
         cache.lastEntityX = entityX;
         cache.lastEntityY = entityY;
         cache.lastEntityZ = entityZ;
-        cache.lastEntityYaw = entity.getYRot();
+        cache.lastEntityYaw = renderYaw;
         cache.poseInitialized = true;
     }
 
@@ -1069,14 +1087,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                                   float worldSlopeX, float worldSlopeZ,
                                   boolean swinging, float swingProgress) {
         // Convert the locked world-space sole point into the model's assembly coordinates.
-        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float renderYaw = (180.0F - renderYaw) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(renderYaw);
         float sin = Mth.sin(renderYaw);
-        double dx = worldFoot.x - entity.getX();
-        double dz = worldFoot.z - entity.getZ();
+        double dx = worldFoot.x - renderX;
+        double dz = worldFoot.z - renderZ;
         float localX = (float) (cos * dx - sin * dz) * 16.0F;
         float localZ = (float) (sin * dx + cos * dz) * 16.0F;
-        float localY = -(float) (worldFoot.y - entity.getY()) * 16.0F;
+        float localY = -(float) (worldFoot.y - renderY) * 16.0F;
 
         Vector3f targetInAssembly = new Vector3f(
                 localX - assembly.x,
@@ -1380,7 +1398,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
      */
     private void updateTurnInertia(TripodEntity entity, SurfaceCache cache, float ageInTicks) {
         if (!cache.turnInitialized) {
-            cache.lastTurnSampleYaw = entity.getYRot();
+            cache.lastTurnSampleYaw = renderYaw;
             cache.lastTurnSampleAge = ageInTicks;
             cache.turnVelocity = 0.0F;
             cache.turnInitialized = true;
@@ -1389,14 +1407,43 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         float elapsed = Mth.clamp(ageInTicks - cache.lastTurnSampleAge, 0.0F, 1.5F);
         if (elapsed > 0.001F) {
-            float yawDelta = Mth.wrapDegrees(entity.getYRot() - cache.lastTurnSampleYaw);
+            float yawDelta = Mth.wrapDegrees(renderYaw - cache.lastTurnSampleYaw);
             float measuredVelocity = Mth.clamp(yawDelta / elapsed, -3.2F, 3.2F);
             cache.turnVelocity = Mth.lerp(0.24F, cache.turnVelocity, measuredVelocity);
-            cache.lastTurnSampleYaw = entity.getYRot();
+            cache.lastTurnSampleYaw = renderYaw;
             cache.lastTurnSampleAge = ageInTicks;
         } else {
             cache.turnVelocity = Mth.lerp(0.025F, cache.turnVelocity, 0.0F);
         }
+    }
+
+    private float getInterpolatedSwingProgress(TripodEntity entity, SurfaceCache cache) {
+        int activeLeg = -1;
+        for (int i = 0; i < TripodSurfaceWalker.LEG_COUNT; i++) {
+            if (entity.isWalkerSwinging(i)) {
+                activeLeg = i;
+                break;
+            }
+        }
+        if (activeLeg < 0) {
+            cache.interpolatedSwingLeg = -1;
+            cache.swingProgressInitialized = false;
+            return 0.0F;
+        }
+
+        float authoritative = entity.getWalkerSwingProgress();
+        if (!cache.swingProgressInitialized || cache.interpolatedSwingLeg != activeLeg
+                || authoritative < cache.latestSwingProgress - 0.5F) {
+            cache.interpolatedSwingLeg = activeLeg;
+            cache.previousSwingProgress = authoritative;
+            cache.latestSwingProgress = authoritative;
+            cache.swingProgressInitialized = true;
+        } else if (Math.abs(authoritative - cache.latestSwingProgress) > 0.0001F) {
+            cache.previousSwingProgress = cache.latestSwingProgress;
+            cache.latestSwingProgress = authoritative;
+        }
+        return Mth.clamp(Mth.lerp(renderPartialTicks,
+                cache.previousSwingProgress, cache.latestSwingProgress), 0.0F, 1.0F);
     }
 
     private float getRenderGaitPhase(TripodEntity entity, SurfaceCache cache, float ageInTicks) {
@@ -1435,7 +1482,13 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     @Override
     public void setupAnim(TripodEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
+        renderPartialTicks = Mth.clamp(ageInTicks - entity.tickCount, 0.0F, 1.0F);
+        renderX = Mth.lerp((double) renderPartialTicks, entity.xo, entity.getX());
+        renderY = Mth.lerp((double) renderPartialTicks, entity.yo, entity.getY());
+        renderZ = Mth.lerp((double) renderPartialTicks, entity.zo, entity.getZ());
+        renderYaw = Mth.rotLerp(renderPartialTicks, entity.yRotO, entity.getYRot());
         SurfaceCache contacts = getSurfaceCache(entity);
+        float swingProgress = getInterpolatedSwingProgress(entity, contacts);
         float targetWalk = entity.isWalkerMoving() ? 1.0F : 0.0F;
         contacts.walkBlend = Mth.lerp(0.12F, contacts.walkBlend, targetWalk);
         float walk = contacts.walkBlend;
@@ -1452,6 +1505,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float supportX = 0.0F;
         float supportZ = 0.0F;
         float supportCount = 0.0F;
+        float supportAx = 0.0F;
+        float supportAz = 0.0F;
+        float supportBx = 0.0F;
+        float supportBz = 0.0F;
         float totalLift = 0.0F;
         float supportHeight = 0.0F;
         float heightMomentX = 0.0F;
@@ -1462,7 +1519,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // Fit the chassis balance from the exact server-authored world contacts, not
         // nominal foot pivots. This includes the long fore/aft stride offset and the
         // true terrain height of each planted foot.
-        float supportYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        float supportYaw = (180.0F - renderYaw) * Mth.DEG_TO_RAD;
         float supportCos = Mth.cos(supportYaw);
         float supportSin = Mth.sin(supportYaw);
         for (int i = 0; i < legs.length; i++) {
@@ -1475,16 +1532,23 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 float footZ;
                 float footHeight;
                 if (anchor != null) {
-                    double worldDX = anchor.x - entity.getX();
-                    double worldDZ = anchor.z - entity.getZ();
+                    double worldDX = anchor.x - renderX;
+                    double worldDZ = anchor.z - renderZ;
                     footX = (float) (supportCos * worldDX - supportSin * worldDZ);
                     footZ = (float) (supportSin * worldDX + supportCos * worldDZ);
-                    footHeight = (float) (anchor.y - entity.getY());
+                    footHeight = (float) (anchor.y - renderY);
                 } else {
                     // Safe spawn fallback before the server has published all three contacts.
                     footX = FOOT_LOCAL_X[i] + contacts.localOffsetX[i];
                     footZ = FOOT_LOCAL_Z[i] + contacts.localOffsetZ[i];
                     footHeight = contacts.heightDelta[i];
+                }
+                if (supportCount == 0.0F) {
+                    supportAx = footX;
+                    supportAz = footZ;
+                } else if (supportCount == 1.0F) {
+                    supportBx = footX;
+                    supportBz = footZ;
                 }
                 supportX += footX;
                 supportZ += footZ;
@@ -1502,6 +1566,19 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         float measuredSupportX = supportCount > 0.0F ? supportX / supportCount : 0.0F;
         float measuredSupportZ = supportCount > 0.0F ? supportZ / supportCount : 0.0F;
+        if (supportCount == 2.0F) {
+            // With one leg airborne, the support polygon collapses to the line between
+            // the two planted feet. Project the chassis origin onto that line.
+            float lineX = supportBx - supportAx;
+            float lineZ = supportBz - supportAz;
+            float lineLengthSqr = lineX * lineX + lineZ * lineZ;
+            if (lineLengthSqr > 0.0001F) {
+                float projection = Mth.clamp(
+                        -(supportAx * lineX + supportAz * lineZ) / lineLengthSqr, 0.0F, 1.0F);
+                measuredSupportX = supportAx + lineX * projection;
+                measuredSupportZ = supportAz + lineZ * projection;
+            }
+        }
         // Smooth the load transfer as one pair of feet takes over from the previous pair.
         // The centroid comes from the real collision contacts, so stairs and partial blocks
         // move the chassis' balance point instead of only changing the leg pose.
