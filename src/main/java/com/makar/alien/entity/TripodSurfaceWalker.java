@@ -25,84 +25,36 @@ import java.util.PriorityQueue;
  * Only loaded chunks are queried; this controller never force-loads terrain.
  */
 public final class TripodSurfaceWalker {
-    public static final int LEG_COUNT = 3;
+    public static final int LEG_COUNT = TripodGaitController.LEG_COUNT;
 
     // Source-measured distal sole centres in the Blockbench model's local frame.
-    // The client uses the same coordinates, keeping server anchors under the visible toes.
-    private static final float[] FOOT_X = {
-            -5.136999F, -0.302282F, 6.965571F
-    };
-    private static final float[] FOOT_Z = {
-            -6.377282F, 2.352622F, -6.377269F
-    };
+    private static final float[] FOOT_X = {-5.136999F, -0.302282F, 6.965571F};
+    private static final float[] FOOT_Z = {-6.377282F, 2.352622F, -6.377269F};
+    private static final float[] PHASE = {0.0F, Mth.TWO_PI / 3.0F, Mth.TWO_PI * 2.0F / 3.0F};
 
-    // bone10 -> bone6 -> bone11; one leg moves while the other two remain planted.
-    private static final float[] PHASE = {
-            0.0F, Mth.TWO_PI * (1.0F / 3.0F), Mth.TWO_PI * (2.0F / 3.0F)
-    };
+    // Public aliases preserve the model API; timing and phase ownership live in TripodGaitController.
+    public static final float STANCE_FRACTION = TripodGaitController.STANCE_FRACTION;
+    public static final float STRIDE_LENGTH = TripodGaitController.STRIDE_LENGTH;
+    public static final float STEP_LIFT = TripodGaitController.STEP_LIFT;
+    public static final float GAIT_RATE = TripodGaitController.GAIT_RATE;
+    private static final float MIN_GAIT_MULTIPLIER = TripodGaitController.MIN_RATE_MULTIPLIER;
+    private static final float MAX_GAIT_MULTIPLIER = TripodGaitController.MAX_RATE_MULTIPLIER;
 
-    // Each leg swings for 30% of the cycle, with a short all-feet-down transfer
-    // window between legs. Since 30% is below the 33.3% phase spacing, swings
-    // can never overlap and the machine always keeps at least two feet planted.
-    public static final float STANCE_FRACTION = 0.70F;
-    // Long recovery arcs clear uneven terrain while route sampling still rejects unsupported landings.
-    public static final float STRIDE_LENGTH = 18.0F;
-    public static final float STEP_LIFT = 6.0F;
-    private static final float SWING_SIDE_REACH = 2.3F;
-    private static final float[] SWING_SIDE_SIGN = {-1.0F, 0.18F, 1.0F};
-
-    /**
-     * The moving sole makes a broad outward arc before returning to its exact sampled
-     * landing point. This adds a visible three-dimensional sweep without changing the
-     * server-authoritative start/end contacts.
-     */
     public static Vec3 swingSideOffset(int legIndex, float progress, float yawDegrees) {
-        if (!isLegActive(legIndex)) {
-            return Vec3.ZERO;
-        }
-        float arc = Mth.sin(Mth.clamp(progress, 0.0F, 1.0F) * Mth.PI);
-        arc *= arc;
-        float distance = SWING_SIDE_REACH * SWING_SIDE_SIGN[legIndex] * arc;
-        float yaw = yawDegrees * Mth.DEG_TO_RAD;
-        return new Vec3(Mth.cos(yaw) * distance, 0.0D, Mth.sin(yaw) * distance);
+        return TripodGaitController.swingSideOffset(legIndex, progress, yawDegrees);
     }
 
-    /**
-     * Quintic reach easing keeps the sole's horizontal velocity and acceleration
-     * gentle at take-off and touchdown. Server anchors and client IK share this curve.
-     */
     public static float swingReach(float progress) {
-        float t = Mth.clamp(progress, 0.0F, 1.0F);
-        return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
+        return TripodGaitController.swingReach(progress);
     }
 
-    /**
-     * Asymmetric heavy-leg recovery: the toe gathers upward early, then spends longer
-     * lowering toward the landing. Quintic easing keeps velocity and acceleration at
-     * zero at lift-off, the top of the arc, and ground contact.
-     */
     public static float swingLiftFactor(float progress) {
-        float p = Mth.clamp(progress, 0.0F, 1.0F);
-        if (p <= 0.42F) {
-            float t = p / 0.42F;
-            return quinticEase(t);
-        }
-        float t = (1.0F - p) / 0.58F;
-        return quinticEase(t);
-    }
-
-    private static float quinticEase(float value) {
-        float t = Mth.clamp(value, 0.0F, 1.0F);
-        return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
+        return TripodGaitController.swingLiftFactor(progress);
     }
 
     public static boolean isLegActive(int index) {
         return index >= 0 && index < LEG_COUNT;
     }
-    // A deliberate 160-tick cycle gives each colossal reach time to extend, plant and load.
-    public static final float GAIT_RATE = Mth.TWO_PI / 160.0F;
-    private static final float MIN_GAIT_MULTIPLIER = 0.80F;
-    private static final float MAX_GAIT_MULTIPLIER = 1.32F;
     private static final double MAX_STEP_UP = 2.25D;
     private static final double MAX_STEP_DOWN = 3.375D;
     private static final int MAX_SEARCH_NODES = 2000;
@@ -110,6 +62,7 @@ public final class TripodSurfaceWalker {
     private static final int SURFACE_SCAN_DOWN = 6;
 
     private final TripodEntity entity;
+    private final TripodGaitController gait = new TripodGaitController();
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
     private final Vec3[] footAnchors = new Vec3[LEG_COUNT];
     private final Vec3[] swingStarts = new Vec3[LEG_COUNT];
@@ -122,9 +75,8 @@ public final class TripodSurfaceWalker {
     private List<SurfaceNode> route = Collections.emptyList();
     private int routeIndex;
     private int routeCooldown;
-    private float gaitPhase;
-    private float gaitRate = GAIT_RATE;
     private int stuckTicks;
+    private boolean allowGaitAdvance = true;
     private boolean stopping;
 
     public TripodSurfaceWalker(TripodEntity entity) {
@@ -176,7 +128,7 @@ public final class TripodSurfaceWalker {
                 return;
             }
             entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false, gaitRate);
+            entity.setWalkerMotion(gait.phase(), false, gait.rate());
             return;
         }
 
@@ -233,10 +185,11 @@ public final class TripodSurfaceWalker {
         }
 
         double remainingDistance = Math.sqrt(horizontalDistanceSqr(body, destination));
-        updateGaitRate(remainingDistance, yawDelta);
-        gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
+        gait.updateRate(remainingDistance, yawDelta);
+        if (allowGaitAdvance) {
+            gait.advance();
+        }
         updateFootCycle(waypoint.y);
-        entity.setWalkerMotion(gaitPhase, true, gaitRate);
         Vec3 current = entity.position();
         double desiredStep = Mth.clamp(getStrideSpeedPerTick() * 0.96D, 0.12D, 0.38D);
         Vec3 next = null;
@@ -272,13 +225,18 @@ public final class TripodSurfaceWalker {
             entity.setPos(next.x, next.y, next.z);
             entity.resetFallDistance();
             stuckTicks = 0;
+            allowGaitAdvance = true;
         } else {
+            // Do not advance the leg cycle while the chassis is blocked. Otherwise a
+            // support foot is animated through the ground while the body stays in place.
+            allowGaitAdvance = false;
             stuckTicks++;
             if (stuckTicks >= 5) {
                 routeCooldown = 0;
                 stuckTicks = 0;
             }
         }
+        entity.setWalkerMotion(gait.phase(), next != null, gait.rate());
 
         if (horizontalDistanceSqr(entity.position(), destination) < 6.25D
                 && Math.abs(entity.getY() - destination.y) < 3.0D) {
@@ -299,8 +257,7 @@ public final class TripodSurfaceWalker {
         entity.setNoGravity(true);
         entity.setDeltaMovement(Vec3.ZERO);
         entity.resetFallDistance();
-        gaitRate = Mth.lerp(0.16F, gaitRate, GAIT_RATE * 0.58F);
-        gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
+        gait.advanceStopping();
         updateFootCycle(entity.getY());
 
         Vec3 supportedBody = calculateBodyFromSupport();
@@ -316,7 +273,7 @@ public final class TripodSurfaceWalker {
             }
         }
 
-        entity.setWalkerMotion(gaitPhase, true, gaitRate);
+        entity.setWalkerMotion(gait.phase(), true, gait.rate());
         if (!hasSwingingLeg()) {
             finishIdleStance();
         }
@@ -332,7 +289,7 @@ public final class TripodSurfaceWalker {
         entity.clearWalkerSwing();
         entity.setNoGravity(false);
         entity.setDeltaMovement(Vec3.ZERO);
-        entity.setWalkerMotion(gaitPhase, false, gaitRate);
+        entity.setWalkerMotion(gait.phase(), false, gait.rate());
     }
 
     private boolean hasSwingingLeg() {
@@ -396,14 +353,14 @@ public final class TripodSurfaceWalker {
         double distance = toTarget.length();
         if (distance < 0.75D) {
             entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false, gaitRate);
+            entity.setWalkerMotion(gait.phase(), false, gait.rate());
             return false;
         }
 
         Vec3 heading = toTarget.scale(1.0D / distance);
         float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
         float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
-        updateGaitRate(distance, yawDelta);
+        gait.updateRate(distance, yawDelta);
         entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -2.4F, 2.4F));
 
         // Validate the chassis step first. A failed terrain probe must not start a new
@@ -415,18 +372,18 @@ public final class TripodSurfaceWalker {
         }
         if (next == null) {
             entity.setNoGravity(false);
-            entity.setWalkerMotion(gaitPhase, false, gaitRate);
+            entity.setWalkerMotion(gait.phase(), false, gait.rate());
             return false;
         }
 
         double preferredY = next.y;
-        gaitPhase = (gaitPhase + gaitRate) % Mth.TWO_PI;
+        gait.advance();
         updateFootCycle(preferredY);
         entity.setNoGravity(true);
         entity.setDeltaMovement(Vec3.ZERO);
         entity.setPos(next.x, next.y, next.z);
         entity.resetFallDistance();
-        entity.setWalkerMotion(gaitPhase, true, gaitRate);
+        entity.setWalkerMotion(gait.phase(), true, gait.rate());
         stuckTicks = 0;
         return true;
     }
@@ -435,30 +392,13 @@ public final class TripodSurfaceWalker {
      * Distance-based heavy pursuit cadence. Far targets make the machine commit to a faster,
      * longer-running march; close approaches and sharp turns slow it down to preserve control.
      */
-    private void updateGaitRate(double distance, float yawDelta) {
-        // The long march builds over a wider pursuit range instead of reaching top speed
-        // almost immediately. At 160+ blocks the tripod uses its full heavy-stride cadence.
-        float urgency = Mth.clamp((float) ((distance - 24.0D) / 136.0D), 0.0F, 1.0F);
-        float distanceMultiplier = Mth.lerp(urgency, 0.82F, MAX_GAIT_MULTIPLIER);
-        // Keep the planted feet loaded during a turn; the body can correct sideways without
-        // forcing the next leg to make an unstable, overly fast cross-step.
-        float turnLoad = Mth.clamp(Math.abs(yawDelta) / 120.0F, 0.0F, 1.0F);
-        float turnMultiplier = 1.0F - turnLoad * 0.34F;
-        float targetMultiplier = Mth.clamp(distanceMultiplier * turnMultiplier,
-                MIN_GAIT_MULTIPLIER, MAX_GAIT_MULTIPLIER);
-        float targetRate = GAIT_RATE * targetMultiplier;
-
-        // This acceleration ramp prevents a sudden jump in foot phase when pursuit speed changes.
-        gaitRate = Mth.lerp(0.055F, gaitRate, targetRate);
-    }
-
     private float getGaitSpeedMultiplier() {
-        return Mth.clamp(gaitRate / GAIT_RATE, MIN_GAIT_MULTIPLIER, MAX_GAIT_MULTIPLIER);
+        return gait.speedMultiplier();
     }
 
     /** Exact forward travel per tick for the active stride duration. */
     private double getStrideSpeedPerTick() {
-        return STRIDE_LENGTH * gaitRate / (Mth.TWO_PI * STANCE_FRACTION);
+        return gait.strideSpeedPerTick();
     }
     private void initializeFeet() {
         double baseX = entity.getX();
@@ -511,7 +451,7 @@ public final class TripodSurfaceWalker {
             if (!isLegActive(i)) {
                 continue;
             }
-            float phase = (gaitPhase + PHASE[i]) % Mth.TWO_PI;
+            float phase = (gait.phase() + PHASE[i]) % Mth.TWO_PI;
             if (phase < 0.0F) {
                 phase += Mth.TWO_PI;
             }
@@ -646,7 +586,7 @@ public final class TripodSurfaceWalker {
             if (!isLegActive(i)) {
                 continue;
             }
-            float phase = (gaitPhase + PHASE[i]) % Mth.TWO_PI;
+            float phase = (gait.phase() + PHASE[i]) % Mth.TWO_PI;
             if (phase < 0.0F) {
                 phase += Mth.TWO_PI;
             }
