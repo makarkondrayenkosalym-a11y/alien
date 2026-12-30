@@ -77,6 +77,8 @@ public final class TripodEntity extends IronGolem {
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_SWING_TARGET_Z =
             SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_SWING_PROGRESS =
+            SynchedEntityData.defineId(TripodEntity.class, EntityDataSerializers.FLOAT);
     private static final float DEFAULT_GAIT_RATE = 0.02243995F;
     private int hornCooldown = 20 * 18;
     private int heatRayCooldown = 20 * 5;
@@ -111,6 +113,7 @@ public final class TripodEntity extends IronGolem {
         this.entityData.define(DATA_SWING_TARGET_X, 0.0F);
         this.entityData.define(DATA_SWING_TARGET_Y, 0.0F);
         this.entityData.define(DATA_SWING_TARGET_Z, 0.0F);
+        this.entityData.define(DATA_SWING_PROGRESS, 0.0F);
     }
 
     public float getWalkerGaitPhase() {
@@ -129,6 +132,15 @@ public final class TripodEntity extends IronGolem {
     public boolean isWalkerSwinging(int leg) {
         return this.entityData.get(DATA_SWING_ACTIVE)
                 && this.entityData.get(DATA_SWING_LEG) == leg;
+    }
+
+    /**
+     * Server-authored progress of the one active recovery step. This avoids combining
+     * a delayed/interpolated gait phase with a newer swing-leg flag on the client.
+     */
+    public float getWalkerSwingProgress() {
+        return this.entityData.get(DATA_SWING_ACTIVE)
+                ? Mth.clamp(this.entityData.get(DATA_SWING_PROGRESS), 0.0F, 1.0F) : 0.0F;
     }
 
     public float getWalkerGaitRate() {
@@ -172,11 +184,19 @@ public final class TripodEntity extends IronGolem {
         this.entityData.set(DATA_SWING_TARGET_X, (float) (target.x - origin.getX()));
         this.entityData.set(DATA_SWING_TARGET_Y, (float) (target.y - origin.getY()));
         this.entityData.set(DATA_SWING_TARGET_Z, (float) (target.z - origin.getZ()));
+        this.entityData.set(DATA_SWING_PROGRESS, 0.0F);
         this.entityData.set(DATA_SWING_LEG, leg);
         this.entityData.set(DATA_SWING_ACTIVE, true);
     }
 
+    void setWalkerSwingProgress(float progress) {
+        if (this.entityData.get(DATA_SWING_ACTIVE)) {
+            this.entityData.set(DATA_SWING_PROGRESS, Mth.clamp(progress, 0.0F, 1.0F));
+        }
+    }
+
     void clearWalkerSwing() {
+        this.entityData.set(DATA_SWING_PROGRESS, 0.0F);
         this.entityData.set(DATA_SWING_ACTIVE, false);
         this.entityData.set(DATA_SWING_LEG, -1);
     }
