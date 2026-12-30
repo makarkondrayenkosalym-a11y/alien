@@ -1,6 +1,10 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.0.7
+**Version:** 3.0.8
+
+## 3.0.8 — Corrected rear-leg IK joint coordinate frames
+- Corrected the inverse-kinematics coordinate chain: the authored hip rotation is no longer applied a second time when solving the knee and hock directions. This specifically fixes the large neutral rotation on the rear `bone6` limb, which previously skewed its lower joints and could leave the foot unable to reach the ground.
+- Preserved the world-space ground contact target, all three articulated limbs, the original colossal scale and the 3.0.7 synchronized swing timing.
 
 ## 3.0.7 — Synchronized swing timing and softer steps
 - The server now synchronizes the active leg's exact swing progress. Client IK, toe lift, reach and hock articulation use that same progress instead of mixing the swing flag with an independently interpolated phase.
@@ -34,4 +38,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.7\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.0.8\`.
