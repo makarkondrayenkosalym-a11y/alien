@@ -29,6 +29,30 @@ class TripodModelKinematicsTest {
     }
 
     @Test
+    void antiparallelJointRotationUsesADeterministicAxis() {
+        Vector3f from = new Vector3f(0.0F, 1.0F, 0.0F);
+        Vector3f to = new Vector3f(0.0F, -1.0F, 0.0F);
+
+        Quaternionf first = TripodModel.stableRotationTo(from, to);
+        Quaternionf second = TripodModel.stableRotationTo(from, to);
+        Vector3f achieved = first.transform(new Vector3f(from));
+
+        assertTrue(achieved.dot(to) > 0.99999F,
+                "The 180-degree joint correction must reach the requested direction");
+        assertTrue(Math.abs(first.dot(second)) > 0.99999F,
+                "The same anti-parallel input must always select the same rotation axis");
+    }
+
+    @Test
+    void eulerBranchCrossingPiDoesNotCreateAFullTurn() {
+        float previous = (float) Math.PI - 0.01F;
+        float rawNextFrame = (float) -Math.PI + 0.01F;
+        float continuous = TripodModel.unwrapAngle(rawNextFrame, previous);
+
+        assertEquals(previous + 0.02F, continuous, 0.001F);
+    }
+
+    @Test
     void ankleCorrectionAimsTheToeVectorAtTheActualGroundTarget() {
         Quaternionf hip = new Quaternionf().rotationZYX(-0.21F, 0.34F, -0.48F);
         Quaternionf knee = new Quaternionf().rotationZYX(0.15F, -0.09F, 0.12F);

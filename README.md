@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.2.2
+**Version:** 3.2.3
+
+## 3.2.3 — Lock the feet to ground and stop joint branch flips
+- A missing server-side foot anchor no longer disables the client IK. The renderer performs a visual-only collision-shape probe and seats the foot against the nearest real surface without inventing a network/physics support point.
+- Each leg initializes its own surface sample, so a rear leg that finds terrain later no longer inherits zero/stale contact offsets from another leg's first frame.
+- All three articulated links and the ankle now use deterministic shortest-arc rotations. Euler output is unwrapped against the previous pose, including the equivalent ZYX branch, to prevent the rear limb from appearing to spin 360 degrees at angle boundaries.
+- When no real collision surface can be sampled, the affected leg returns to its authored neutral pose instead of retaining a half-solved procedural bend.
 
 ## 3.2.2 — Align the real toe, not the lower leg beam
 - The final ankle correction now uses the authored ankle-to-sole vector transformed into the foot part's own neutral frame. The previous solver used the hock-to-ankle beam as the toe's rest direction, which rotated the long toe assembly around the wrong axis, most noticeably on the rear `bone6` limb.
@@ -119,4 +125,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.3\`.

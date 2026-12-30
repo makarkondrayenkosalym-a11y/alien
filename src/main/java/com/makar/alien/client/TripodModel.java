@@ -661,7 +661,13 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private final Vec3[] swingTargets = new Vec3[TripodSurfaceWalker.LEG_COUNT];
         private final boolean[] anchorInitialized = new boolean[TripodSurfaceWalker.LEG_COUNT];
         private final boolean[] surfaceValid = new boolean[TripodSurfaceWalker.LEG_COUNT];
+        private final boolean[] surfaceInitialized = new boolean[TripodSurfaceWalker.LEG_COUNT];
         private final boolean[] swinging = new boolean[TripodSurfaceWalker.LEG_COUNT];
+        // ModelPart stores Euler angles, so keep a per-entity branch for each of the
+        // four joints on every leg. This prevents equivalent +/-2pi representations
+        // from appearing as a full mechanical spin when the rear leg crosses a branch.
+        private final float[][] jointEuler = new float[TripodSurfaceWalker.LEG_COUNT * 4][3];
+        private final boolean[] jointEulerInitialized = new boolean[TripodSurfaceWalker.LEG_COUNT * 4];
         private double lastEntityX;
         private double lastEntityY;
         private double lastEntityZ;
@@ -678,7 +684,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         private float supportCenterZ;
         private boolean supportCenterInitialized;
         private boolean turnInitialized;
-        private boolean initialized;
         private int interpolatedSwingLeg = -1;
         private float previousSwingProgress;
         private float latestSwingProgress;
@@ -713,12 +718,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     continue;
                 }
                 Vec3 serverAnchor = entity.getWalkerFootAnchor(i);
-                boolean serverSampleKnown = entity.hasWalkerFootAnchorSample(i);
-                if (serverSampleKnown && serverAnchor == null) {
-                    // Server sampled this foot and rejected contact. Don't fabricate a client-only support.
-                    cache.surfaceValid[i] = false;
-                    continue;
-                }
                 SurfaceContact contact;
                 if (serverAnchor != null) {
                     // Search around the actual foot-contact height, not the elevated chassis.
@@ -727,21 +726,33 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     SurfaceContact sampled = findFootSurfaceAt(
                             entity, serverAnchor.x, serverAnchor.z, serverAnchor.y);
                     if (!sampled.valid) {
-                        continue;
+                        // The server anchor itself is a confirmed sole contact. A client
+                        // chunk/collision probe may fail transiently; never discard that
+                        // world-space point or suspend the IK because of the local miss.
+                        contact = new SurfaceContact(
+                                (float) Mth.clamp(serverAnchor.y - renderY,
+                                        TripodScale.CLIENT_HEIGHT_DELTA_MIN,
+                                        TripodScale.CLIENT_HEIGHT_DELTA_MAX),
+                                0.0F, 0.0F, 0.0F, 0.0F, true);
+                    } else {
+                        float bodyRelativeHeight = (float) (serverAnchor.y - renderY)
+                                + sampled.heightDelta;
+                        contact = new SurfaceContact(
+                                (float) Mth.clamp(bodyRelativeHeight,
+                                        TripodScale.CLIENT_HEIGHT_DELTA_MIN,
+                                        TripodScale.CLIENT_HEIGHT_DELTA_MAX),
+                                sampled.localOffsetX, sampled.localOffsetZ,
+                                sampled.slopeX, sampled.slopeZ, true);
                     }
-                    float bodyRelativeHeight = (float) (serverAnchor.y - renderY)
-                            + sampled.heightDelta;
-                    contact = new SurfaceContact(
-                            (float) Mth.clamp(bodyRelativeHeight,
-                                    TripodScale.CLIENT_HEIGHT_DELTA_MIN,
-                                    TripodScale.CLIENT_HEIGHT_DELTA_MAX),
-                            sampled.localOffsetX, sampled.localOffsetZ,
-                            sampled.slopeX, sampled.slopeZ, true);
                 } else {
+                    // If the server has no valid support bit, use this only as a visual
+                    // ground snap. It never writes a fake network anchor or changes physics.
                     contact = findFootSurface(entity, i);
-                    if (!contact.valid) {
-                        continue;
-                    }
+                }
+                if (!contact.valid) {
+                    cache.surfaceValid[i] = false;
+                    cache.surfaceInitialized[i] = false;
+                    continue;
                 }
                 cache.surfaceValid[i] = true;
                 cache.targetHeightDelta[i] = contact.heightDelta;
@@ -750,15 +761,15 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 cache.targetSlopeX[i] = contact.slopeX;
                 cache.targetSlopeZ[i] = contact.slopeZ;
 
-                if (!cache.initialized) {
+                if (!cache.surfaceInitialized[i]) {
                     cache.heightDelta[i] = contact.heightDelta;
                     cache.localOffsetX[i] = contact.localOffsetX;
                     cache.localOffsetZ[i] = contact.localOffsetZ;
                     cache.surfaceSlopeX[i] = contact.slopeX;
                     cache.surfaceSlopeZ[i] = contact.slopeZ;
+                    cache.surfaceInitialized[i] = true;
                 }
             }
-            cache.initialized = true;
             cache.tickBucket = bucket;
 
         }
@@ -766,7 +777,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // Collision shapes are sampled every three game ticks, while the visible joints ease
         // toward those targets on each render frame to eliminate small terrain-contact snaps.
         for (int i = 0; i < legs.length; i++) {
-            if (!TripodSurfaceWalker.isLegActive(i)) {
+            if (!TripodSurfaceWalker.isLegActive(i)
+                    || !cache.surfaceValid[i] || !cache.surfaceInitialized[i]) {
                 continue;
             }
             float heightRate = cache.targetHeightDelta[i] > cache.heightDelta[i] ? 0.22F : 0.28F;
@@ -978,7 +990,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 for (int i = 0; i < cache.anchorInitialized.length; i++) {
                     cache.anchorInitialized[i] = false;
                     cache.surfaceValid[i] = false;
+                    cache.surfaceInitialized[i] = false;
                     cache.swinging[i] = false;
+                    int jointBase = i * 4;
+                    for (int joint = 0; joint < 4; joint++) {
+                        cache.jointEulerInitialized[jointBase + joint] = false;
+                    }
                 }
             }
         }
@@ -999,15 +1016,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
 
         boolean isSwing = entity.isWalkerSwinging(index);
         Vec3 serverAnchor = entity.getWalkerFootAnchor(index);
-        boolean serverSampleKnown = entity.hasWalkerFootAnchorSample(index);
-        if (serverSampleKnown && serverAnchor == null && !isSwing) {
-            cache.anchorInitialized[index] = false;
-            cache.footAnchors[index] = null;
-            cache.swingStarts[index] = null;
-            cache.swingTargets[index] = null;
-            cache.swinging[index] = false;
-            return;
-        }
         if (!cache.anchorInitialized[index]) {
             Vec3 syncedStart = isSwing ? entity.getWalkerSwingStart(index) : null;
             Vec3 initial;
@@ -1015,12 +1023,13 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 initial = serverAnchor;
             } else if (syncedStart != null) {
                 initial = syncedStart;
-            } else if (!serverSampleKnown && cache.surfaceValid[index]) {
+            } else if (cache.surfaceValid[index]) {
                 initial = new Vec3(
                         projectedFootX + cos * cache.localOffsetX[index] + sin * cache.localOffsetZ[index],
                         entityY + cache.heightDelta[index],
                         projectedFootZ - sin * cache.localOffsetX[index] + cos * cache.localOffsetZ[index]);
             } else {
+                restoreBaseLegPose(index, cache);
                 return;
             }
             cache.footAnchors[index] = initial;
@@ -1107,7 +1116,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float solveSlopeZ = isSwing
                 ? Mth.lerp(activeSwingProgress, cache.surfaceSlopeZ[index], cache.targetSlopeZ[index])
                 : cache.surfaceSlopeZ[index];
-        solveAnchoredLeg(entity, index, worldFoot,
+        solveAnchoredLeg(entity, cache, index, worldFoot,
                 solveSlopeX, solveSlopeZ, isSwing, activeSwingProgress);
 
         cache.lastEntityX = entityX;
@@ -1131,10 +1140,38 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 .transform(new Vector3f(restToeVector));
         Vector3f desiredToeInFoot = new Quaternionf(baseFoot).invert()
                 .transform(new Quaternionf(solvedParent).invert().transform(new Vector3f(targetToeVector)));
-        return new Quaternionf().rotationTo(restToeInFoot.normalize(), desiredToeInFoot.normalize());
+        return stableRotationTo(restToeInFoot, desiredToeInFoot);
     }
 
-    private void solveAnchoredLeg(TripodEntity entity, int index, Vec3 worldFoot,
+    /**
+     * Quaternion shortest-arc rotation with a deterministic axis for the 180-degree case.
+     * JOML's generic rotationTo is free to choose either perpendicular axis at that
+     * singularity; a tiny numerical change can then flip a long mechanical limb.
+     */
+    static Quaternionf stableRotationTo(Vector3f from, Vector3f to) {
+        if (from == null || to == null
+                || from.lengthSquared() < 1.0E-8F || to.lengthSquared() < 1.0E-8F
+                || !Float.isFinite(from.lengthSquared()) || !Float.isFinite(to.lengthSquared())) {
+            return new Quaternionf();
+        }
+
+        Vector3f source = new Vector3f(from).normalize();
+        Vector3f target = new Vector3f(to).normalize();
+        float dot = Mth.clamp(source.dot(target), -1.0F, 1.0F);
+        if (dot > 0.999999F) {
+            return new Quaternionf();
+        }
+        if (dot < -0.9995F) {
+            Vector3f basis = Math.abs(source.x) < 0.80F
+                    ? new Vector3f(1.0F, 0.0F, 0.0F)
+                    : new Vector3f(0.0F, 0.0F, 1.0F);
+            Vector3f axis = source.cross(basis).normalize();
+            return new Quaternionf().rotationAxis(Mth.PI, axis.x, axis.y, axis.z).normalize();
+        }
+        return new Quaternionf().rotationTo(source, target).normalize();
+    }
+
+    private void solveAnchoredLeg(TripodEntity entity, SurfaceCache cache, int index, Vec3 worldFoot,
                                   float worldSlopeX, float worldSlopeZ,
                                   boolean swinging, float swingProgress) {
         // Convert the locked world-space sole point into the model's assembly coordinates.
@@ -1176,6 +1213,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float secondLength = secondLink.length();
         float thirdLength = thirdLink.length();
         if (firstLength < 0.01F || secondLength < 0.01F || thirdLength < 0.01F) {
+            restoreBaseLegPose(index, cache);
             return;
         }
 
@@ -1195,7 +1233,8 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         Vector3f ankleTargetLeg = new Quaternionf(baseHip).invert()
                 .transform(new Vector3f(ankleTargetAssembly));
         float distance = ankleTargetLeg.length();
-        if (distance < 0.001F) {
+        if (distance < 0.001F || !Float.isFinite(distance)) {
+            restoreBaseLegPose(index, cache);
             return;
         }
 
@@ -1265,8 +1304,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         Vector3f desiredSecondLink = new Vector3f(points[2]).sub(points[1]);
         Vector3f desiredThirdLink = new Vector3f(points[3]).sub(points[2]);
 
-        Quaternionf hipDelta = new Quaternionf().rotationTo(
-                new Vector3f(firstLink).normalize(), desiredFirstLink.normalize());
+        Quaternionf hipDelta = stableRotationTo(firstLink, desiredFirstLink);
         Quaternionf solvedHip = new Quaternionf(baseHip).mul(hipDelta);
 
         // points[] is solved in the authored leg-rest frame (baseHip^-1 has already
@@ -1277,8 +1315,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 .transform(new Vector3f(desiredSecondLink));
         Vector3f secondAfterBaseKnee = new Quaternionf(baseKnee).invert()
                 .transform(secondInHipFrame);
-        Quaternionf kneeDelta = new Quaternionf().rotationTo(
-                new Vector3f(secondLink).normalize(), secondAfterBaseKnee.normalize());
+        Quaternionf kneeDelta = stableRotationTo(secondLink, secondAfterBaseKnee);
         Quaternionf solvedKnee = new Quaternionf(baseKnee).mul(kneeDelta);
 
         // The second segment is now expressed in the leg-rest frame. Convert it back
@@ -1288,8 +1325,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 .transform(new Vector3f(desiredThirdLink));
         Vector3f thirdAfterBaseMid = new Quaternionf(baseMid).invert()
                 .transform(thirdInKneeFrame);
-        Quaternionf midDelta = new Quaternionf().rotationTo(
-                new Vector3f(thirdLink).normalize(), thirdAfterBaseMid.normalize());
+        Quaternionf midDelta = stableRotationTo(thirdLink, thirdAfterBaseMid);
         Quaternionf solvedMid = new Quaternionf(baseMid).mul(midDelta);
 
         // Counter-rotate the final ankle joint against the ground normal. The four beam
@@ -1301,10 +1337,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 baseHip, baseKnee, baseMid, baseFoot, solvedParent, restToeVector, lowerLink);
         Quaternionf solvedFoot = new Quaternionf(baseFoot).mul(footDelta);
 
-        applyPartRotation(legs[index], solvedHip);
-        applyPartRotation(knees[index], solvedKnee);
-        applyPartRotation(midJoints[index], solvedMid);
-        applyPartRotation(feet[index], solvedFoot);
+        applyPartRotation(legs[index], solvedHip, cache, index * 4);
+        applyPartRotation(knees[index], solvedKnee, cache, index * 4 + 1);
+        applyPartRotation(midJoints[index], solvedMid, cache, index * 4 + 2);
+        applyPartRotation(feet[index], solvedFoot, cache, index * 4 + 3);
 
         // Keep the pivot translations immutable; rotations are recalculated from the world anchor.
         knees[index].x = baseKneePosX[index];
@@ -1433,11 +1469,82 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         points[3].set(points[2]).fma(thirdLength, lowerDirection);
     }
 
-    private static void applyPartRotation(ModelPart part, Quaternionf rotation) {
-        Vector3f euler = rotation.getEulerAnglesZYX(new Vector3f());
-        part.xRot = euler.x;
-        part.yRot = euler.y;
-        part.zRot = euler.z;
+    static float unwrapAngle(float angle, float reference) {
+        if (!Float.isFinite(angle) || !Float.isFinite(reference)) {
+            return angle;
+        }
+        return angle + Mth.TWO_PI * Math.round((reference - angle) / Mth.TWO_PI);
+    }
+
+    private static void applyPartRotation(ModelPart part, Quaternionf rotation,
+                                          SurfaceCache cache, int jointIndex) {
+        Vector3f raw = new Quaternionf(rotation).normalize().getEulerAnglesZYX(new Vector3f());
+        float[] previous = cache.jointEuler[jointIndex];
+        float referenceX = cache.jointEulerInitialized[jointIndex] ? previous[0] : part.xRot;
+        float referenceY = cache.jointEulerInitialized[jointIndex] ? previous[1] : part.yRot;
+        float referenceZ = cache.jointEulerInitialized[jointIndex] ? previous[2] : part.zRot;
+
+        float x = unwrapAngle(raw.x, referenceX);
+        float y = unwrapAngle(raw.y, referenceY);
+        float z = unwrapAngle(raw.z, referenceZ);
+        float primaryCost = square(x - referenceX) + square(y - referenceY) + square(z - referenceZ);
+
+        // ZYX Euler angles have a second equivalent representation. Pick whichever
+        // representation is closest to the previous frame, avoiding +/-pi branch flips.
+        float alternateX = unwrapAngle(raw.x + Mth.PI, referenceX);
+        float alternateY = unwrapAngle(Mth.PI - raw.y, referenceY);
+        float alternateZ = unwrapAngle(raw.z + Mth.PI, referenceZ);
+        float alternateCost = square(alternateX - referenceX)
+                + square(alternateY - referenceY) + square(alternateZ - referenceZ);
+        if (alternateCost < primaryCost) {
+            x = alternateX;
+            y = alternateY;
+            z = alternateZ;
+        }
+
+        part.xRot = x;
+        part.yRot = y;
+        part.zRot = z;
+        previous[0] = x;
+        previous[1] = y;
+        previous[2] = z;
+        cache.jointEulerInitialized[jointIndex] = true;
+    }
+
+    private static float square(float value) {
+        return value * value;
+    }
+
+    private void restoreBaseLegPose(int index, SurfaceCache cache) {
+        legs[index].xRot = baseLegX[index];
+        legs[index].yRot = baseLegY[index];
+        legs[index].zRot = baseLegZ[index];
+
+        knees[index].xRot = baseKneeX[index];
+        knees[index].yRot = baseKneeRotY[index];
+        knees[index].zRot = baseKneeZ[index];
+        knees[index].x = baseKneePosX[index];
+        knees[index].y = baseKneeY[index];
+        knees[index].z = baseKneePosZ[index];
+
+        midJoints[index].xRot = baseMidX[index];
+        midJoints[index].yRot = baseMidRotY[index];
+        midJoints[index].zRot = baseMidZ[index];
+        midJoints[index].x = baseMidPosX[index];
+        midJoints[index].y = baseMidY[index];
+        midJoints[index].z = baseMidPosZ[index];
+
+        feet[index].xRot = baseFootX[index];
+        feet[index].yRot = baseFootRotY[index];
+        feet[index].zRot = baseFootZ[index];
+        feet[index].x = baseFootPosX[index];
+        feet[index].y = baseFootPosY[index];
+        feet[index].z = baseFootPosZ[index];
+
+        int jointBase = index * 4;
+        for (int joint = 0; joint < 4; joint++) {
+            cache.jointEulerInitialized[jointBase + joint] = false;
+        }
     }
 
     /**
