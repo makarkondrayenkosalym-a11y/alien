@@ -690,9 +690,24 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                     continue;
                 }
                 Vec3 serverAnchor = entity.getWalkerFootAnchor(i);
-                SurfaceContact contact = serverAnchor != null
-                        ? findFootSurfaceAt(entity, serverAnchor.x, serverAnchor.z, entity.getY())
-                        : findFootSurface(entity, i);
+                SurfaceContact contact;
+                if (serverAnchor != null) {
+                    // Search around the actual foot-contact height, not the elevated chassis.
+                    // A tripod foot can land several blocks below the central body on steps
+                    // and depressions while still being a valid planted support.
+                    SurfaceContact sampled = findFootSurfaceAt(
+                            entity, serverAnchor.x, serverAnchor.z, serverAnchor.y);
+                    float bodyRelativeHeight = (float) (serverAnchor.y - entity.getY())
+                            + sampled.heightDelta;
+                    contact = new SurfaceContact(
+                            (float) Mth.clamp(bodyRelativeHeight,
+                                    TripodScale.CLIENT_HEIGHT_DELTA_MIN,
+                                    TripodScale.CLIENT_HEIGHT_DELTA_MAX),
+                            sampled.localOffsetX, sampled.localOffsetZ,
+                            sampled.slopeX, sampled.slopeZ, sampled.valid);
+                } else {
+                    contact = findFootSurface(entity, i);
+                }
                 cache.targetHeightDelta[i] = contact.heightDelta;
                 cache.targetOffsetX[i] = contact.localOffsetX;
                 cache.targetOffsetZ[i] = contact.localOffsetZ;
