@@ -12,6 +12,28 @@ public final class TripodScale {
     public static final float MODEL_PIXEL_TO_BLOCK = MODEL_SCALE / 16.0F;
     public static final float FOOT_SCALE = MODEL_SCALE / 9.0F;
 
+    // Distal sole centres from the actual transformed end faces in exxxe.bbmodel.
+    private static final float[] FOOT_MODEL_X = {
+            -4.19889762F, -0.23884000F, 4.97326963F
+    };
+    private static final float[] FOOT_MODEL_Z = {
+            -5.03884000F, 1.99889584F, -5.03884000F
+    };
+
+    public static float footOffsetX(int leg) {
+        if (leg < 0 || leg >= FOOT_MODEL_X.length) {
+            throw new IndexOutOfBoundsException("Unknown tripod leg: " + leg);
+        }
+        return FOOT_MODEL_X[leg] * MODEL_PIXEL_TO_BLOCK;
+    }
+
+    public static float footOffsetZ(int leg) {
+        if (leg < 0 || leg >= FOOT_MODEL_Z.length) {
+            throw new IndexOutOfBoundsException("Unknown tripod leg: " + leg);
+        }
+        return FOOT_MODEL_Z[leg] * MODEL_PIXEL_TO_BLOCK;
+    }
+
     public static final float ENTITY_WIDTH = (float) (24.0D * RELATIVE_TO_18X);
     public static final float ENTITY_HEIGHT = (float) (72.0D * RELATIVE_TO_18X);
     public static final float EYE_HEIGHT = (float) (50.0D * RELATIVE_TO_18X);

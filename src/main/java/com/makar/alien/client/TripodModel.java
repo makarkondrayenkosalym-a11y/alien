@@ -53,14 +53,10 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             -231.28205997F, -231.28210951F, -227.71695708F
     };
     private static final float[] FOOT_LOCAL_X = {
-            -5.136999F * TripodScale.MODEL_PIXEL_TO_BLOCK,
-            -0.302282F * TripodScale.MODEL_PIXEL_TO_BLOCK,
-            5.699946F * TripodScale.MODEL_PIXEL_TO_BLOCK
+            TripodScale.footOffsetX(0), TripodScale.footOffsetX(1), TripodScale.footOffsetX(2)
     };
     private static final float[] FOOT_LOCAL_Z = {
-            -6.377282F * TripodScale.MODEL_PIXEL_TO_BLOCK,
-            2.352622F * TripodScale.MODEL_PIXEL_TO_BLOCK,
-            -6.377269F * TripodScale.MODEL_PIXEL_TO_BLOCK
+            TripodScale.footOffsetZ(0), TripodScale.footOffsetZ(1), TripodScale.footOffsetZ(2)
     };
 
     // Neutral vector from each recentered hip pivot to the centre of its distal toe face.
@@ -68,13 +64,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
     // hip -> knee -> hock -> ankle pivots before solving the ankle target.
     // Using face centres instead of one extreme corner removes a false sideways offset
     // that made the support target disagree with the visible end of each authored foot.
-    private static final float[] HIP_TO_SOLE_X = {-0.238978F, 0.0F, -3.573165F};
-    private static final float[] HIP_TO_SOLE_Y = {458.356944F, 458.356975F, 469.468971F};
-    private static final float[] HIP_TO_SOLE_Z = {0.0F, 0.238981F, 0.000203F};
+    private static final float[] HIP_TO_SOLE_X = {-10.24892568F, 0.0F, 19.78801463F};
+    private static final float[] HIP_TO_SOLE_Y = {587.16055898F, 587.16055898F, 566.65459892F};
+    private static final float[] HIP_TO_SOLE_Z = {0.0F, 10.24892568F, 0.0F};
 
     // Place the mean of the three authored sole centres on the entity's ground plane.
     // The old ROOT_Y used MODEL_SCALE/9 while every cube and pivot used MODEL_SCALE,
     // leaving the feet about 356 model units (22.25 blocks) above their real ground targets.
+    private static final float STANCE_COMPRESSION_UNITS = 128.0F;
     private static final float ROOT_Y = calculateNeutralRootYOffset(HIP_PIVOT_Y, HIP_TO_SOLE_Y);
 
     static float calculateNeutralRootYOffset(float[] hipPivotY, float[] hipToSoleY) {
@@ -86,7 +83,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         for (int i = 0; i < hipPivotY.length; i++) {
             sum += hipPivotY[i] + hipToSoleY[i];
         }
-        return -sum / hipPivotY.length;
+        return -sum / hipPivotY.length + STANCE_COMPRESSION_UNITS;
     }
 
     // Exact names of the three leg groups in the uploaded Blockbench model.
@@ -1082,8 +1079,9 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             float yaw = renderYaw * Mth.DEG_TO_RAD;
             double forwardX = -Mth.sin(yaw);
             double forwardZ = Mth.cos(yaw);
-            double targetX = baseWorldX + forwardX * (TripodSurfaceWalker.STRIDE_LENGTH * 0.5D);
-            double targetZ = baseWorldZ + forwardZ * (TripodSurfaceWalker.STRIDE_LENGTH * 0.5D);
+            double landingAdvance = TripodSurfaceWalker.landingAdvanceDistance();
+            double targetX = baseWorldX + forwardX * landingAdvance;
+            double targetZ = baseWorldZ + forwardZ * landingAdvance;
             SurfaceContact targetContact = findFootSurfaceAt(entity, targetX, targetZ, entityY);
             if (targetContact.valid) {
                 double landedX = targetX + cos * targetContact.localOffsetX

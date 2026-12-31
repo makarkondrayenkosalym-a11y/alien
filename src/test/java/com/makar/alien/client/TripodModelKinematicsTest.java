@@ -34,65 +34,66 @@ class TripodModelKinematicsTest {
     }
 
     @Test
-    void neutralRootHeightPlacesAllThreeAuthoredSolesWithinOneBlockOfGround() {
-        float[] hipY = {
-                -231.28205997F, -231.28210951F, -227.71695708F
-        };
-        float[] soleY = {
-                458.356944F, 458.356975F, 469.468971F
-        };
-
+    void rootCalibrationUsesAllThreeRealToeEndpointsAndLeavesRoomForKneeBend() {
+        float[] hipY = {-231.28205997F, -231.28210951F, -227.71695708F};
+        float[] soleY = {587.160559F, 587.160559F, 566.654599F};
         float rootY = TripodModel.calculateNeutralRootYOffset(hipY, soleY);
-        assertEquals(-231.967254F, rootY, 0.01F);
-
+        assertEquals(-222.23153F, rootY, 0.02F);
         for (int i = 0; i < hipY.length; i++) {
             float residual = rootY + hipY[i] + soleY[i];
-            assertTrue(Math.abs(residual) < 10.0F,
-                    "Each real Blockbench sole must lie within 0.625 block of the flat ground plane");
+            assertEquals(128.0F, residual, 12.0F);
         }
     }
 
     @Test
-    void ankleToSoleIsDerivedBySubtractingTheActualNeutralPivotChain() {
-        Quaternionf bone10Hip = new Quaternionf().rotationZYX(
+    void bone10AnkleToSoleMatchesTheActualLowerStrut() {
+        Quaternionf hip = new Quaternionf().rotationZYX(
                 (float) Math.toRadians(10.0D), 0.0F, 0.0F);
         Quaternionf identity = new Quaternionf();
-        Vector3f firstLink = new Vector3f(27.55984F, 174.00599F, 0.0F);
-        Vector3f secondLink = new Vector3f(18.37323F, 116.00400F, 0.0F);
-        Vector3f thirdLink = new Vector3f(18.37323F, 116.00400F, 0.0F);
-        Vector3f hipToSole = new Vector3f(-0.238978F, 458.356944F, 0.0F);
-
+        Vector3f first = new Vector3f(27.55984188F, 174.00599340F, 0.0F);
+        Vector3f second = new Vector3f(18.37322792F, 116.00399560F, 0.0F);
+        Vector3f third = new Vector3f(18.37322792F, 116.00399560F, 0.0F);
+        Vector3f hipToSole = new Vector3f(-10.24892568F, 587.16055898F, 0.0F);
         Vector3f toe = TripodModel.calculateAnkleToSoleVector(
-                bone10Hip, identity, identity, firstLink, secondLink, thirdLink, hipToSole);
-
-        assertEquals(6.935F, toe.x, 0.03F);
-        assertEquals(47.345F, toe.y, 0.03F);
-        assertEquals(0.0F, toe.z, 0.03F);
-        assertEquals(47.85F, toe.length(), 0.04F);
-        assertTrue(toe.length() < 60.0F,
-                "The toe segment must be the short ankle extension, not the complete leg");
+                hip, identity, identity, first, second, third, hipToSole);
+        assertEquals(-3.07468F, toe.x, 0.03F);
+        assertEquals(176.14817F, toe.y, 0.03F);
+        assertEquals(176.175F, toe.length(), 0.03F);
     }
 
     @Test
-    void rearLegAnkleOffsetRespectsItsUnusualAuthoredHipRotation() {
-        Quaternionf rearHip = new Quaternionf().rotationZYX(
+    void bone6RearAnkleOffsetRespectsItsUnusualAuthoredHipRotation() {
+        Quaternionf hip = new Quaternionf().rotationZYX(
                 (float) Math.toRadians(90.0D),
                 (float) Math.toRadians(80.0D),
                 (float) Math.toRadians(90.0D));
         Quaternionf identity = new Quaternionf();
-        Vector3f firstLink = new Vector3f(27.55984F, 174.00599F, 0.0F);
-        Vector3f secondLink = new Vector3f(18.37323F, 116.00400F, 0.0F);
-        Vector3f thirdLink = new Vector3f(18.37323F, 116.00400F, 0.0F);
-        Vector3f hipToSole = new Vector3f(0.0F, 458.356975F, 0.0F);
-
+        Vector3f first = new Vector3f(27.55984188F, 174.00599340F, 0.0F);
+        Vector3f second = new Vector3f(18.37322792F, 116.00399560F, 0.0F);
+        Vector3f third = new Vector3f(18.37322792F, 116.00399560F, 0.0F);
+        Vector3f hipToSole = new Vector3f(0.0F, 587.16055898F, 10.24892568F);
         Vector3f toe = TripodModel.calculateAnkleToSoleVector(
-                rearHip, identity, identity, firstLink, secondLink, thirdLink, hipToSole);
-
+                hip, identity, identity, first, second, third, hipToSole);
         assertEquals(0.0F, toe.x, 0.03F);
-        assertEquals(47.345F, toe.y, 0.03F);
-        assertEquals(-7.174F, toe.z, 0.03F);
-        assertTrue(toe.length() < 60.0F,
-                "The rear leg toe offset must not inherit the entire hip-to-sole vector");
+        assertEquals(176.14817F, toe.y, 0.03F);
+        assertEquals(3.07468F, toe.z, 0.03F);
+        assertEquals(176.175F, toe.length(), 0.03F);
+    }
+
+    @Test
+    void bone11UsesItsActualAnkleToSoleSegmentLength() {
+        Quaternionf hip = new Quaternionf().rotationZYX(
+                (float) Math.toRadians(-10.0D), 0.0F, 0.0F);
+        Quaternionf identity = new Quaternionf();
+        Vector3f first = new Vector3f(-23.67334447F, 168.44459849F, 0.0F);
+        Vector3f second = new Vector3f(-15.78222965F, 112.29639900F, 0.0F);
+        Vector3f third = new Vector3f(-15.78222965F, 112.29639900F, 0.0F);
+        Vector3f hipToSole = new Vector3f(19.78801463F, 566.65459892F, 0.0F);
+        Vector3f toe = TripodModel.calculateAnkleToSoleVector(
+                hip, identity, identity, first, second, third, hipToSole);
+        assertEquals(5.93640F, toe.x, 0.03F);
+        assertEquals(169.99638F, toe.y, 0.03F);
+        assertEquals(170.1F, toe.length(), 0.03F);
     }
 
     @Test
@@ -141,7 +142,7 @@ class TripodModelKinematicsTest {
         Vector3f firstLink = new Vector3f(27.55984F, 174.00599F, 0.0F);
         Vector3f secondLink = new Vector3f(18.37323F, 116.00400F, 0.0F);
         Vector3f thirdLink = new Vector3f(18.37323F, 116.00400F, 0.0F);
-        Vector3f hipToSole = new Vector3f(0.0F, 458.35698F, 0.238981F);
+        Vector3f hipToSole = new Vector3f(0.0F, 587.16055898F, 10.24892568F);
         Vector3f restAnkleToSole = TripodModel.calculateAnkleToSoleVector(
                 hip, knee, mid, firstLink, secondLink, thirdLink, hipToSole);
         Vector3f targetAnkleToSole = new Vector3f(35.0F, 45.0F, -18.0F);

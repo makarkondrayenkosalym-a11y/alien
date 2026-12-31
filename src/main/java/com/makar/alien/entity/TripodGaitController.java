@@ -12,16 +12,16 @@ import net.minecraft.util.Mth;
  */
 public final class TripodGaitController {
     public static final int LEG_COUNT = 3;
-    public static final float STANCE_FRACTION = 0.74F;
-    public static final float STRIDE_LENGTH = 28.0F;
-    public static final float STEP_LIFT = 13.5F;
+    public static final float STANCE_FRACTION = 0.72F;
+    public static final float STRIDE_LENGTH = 16.0F;
+    public static final float STEP_LIFT = 5.0F;
     public static final float GAIT_PERIOD_TICKS = 220.0F;
     public static final float GAIT_RATE = Mth.TWO_PI / GAIT_PERIOD_TICKS;
-    public static final float MAX_LANDING_FRACTION = 0.94F;
+    public static final float MAX_LANDING_FRACTION = 0.90F;
     public static final float MIN_RATE_MULTIPLIER = 0.34F;
     public static final float MAX_RATE_MULTIPLIER = 1.18F;
 
-    public static final float SWING_SIDE_REACH = 4.2F;
+    public static final float SWING_SIDE_REACH = 2.3F;
     private static final float[] PHASE_OFFSETS = {
             0.0F, Mth.TWO_PI / 3.0F, Mth.TWO_PI * 2.0F / 3.0F
     };
@@ -170,7 +170,7 @@ public final class TripodGaitController {
         if (p <= 0.66F) {
             return 1.0F;
         }
-        // Hold the 13.5-block lift through the forward throw, then lower the giant
+        // Hold the 5-block lift through the forward throw, then lower the giant
         // sole through a long braking arc before the chassis accepts the load.
         return quinticEase((1.0F - p) / 0.34F);
     }

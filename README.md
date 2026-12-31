@@ -1,6 +1,14 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.3.0
+**Version:** 3.3.1
+
+## 3.3.1 — Correct the real feet, lower struts and third-leg touchdown
+- Recomputed all three distal sole centres from the nested cube and leg-group rotations in exxxe.bbmodel. Server anchors and client IK now share one source of truth.
+- Corrected the complete hip-to-sole vectors. The previous constants shortened the actual ankle-to-sole beam from 10.6–11 blocks to about 3 blocks; real lower-section lengths are 176.175, 176.175 and 170.100 ModelPart units.
+- Added eight blocks of loaded stance compression so the knees and hocks bend instead of leaving the long legs almost fully extended.
+- Replaced phase-baseline touchdown targeting. The third leg could be sent 14–15 blocks behind the support line; the new target predicts the body's actual 6.22-block travel during swing.
+- Reduced stride to 16 blocks and lift to 5 blocks, within the measured reach of this rig.
+- Corrected swept lower-strut collision height to its actual 11.2 blocks and added regression tests for all three toes, shared sole anchors, root compression and touchdown prediction.
 
 ## 3.3.0 — Keep all three legs in a true neutral ground stance
 - Fixed idle-foot initialization that applied three different walking-phase offsets to a stationary model; one leg could start more than 11 blocks away from its authored sole point and be pulled into a horizontal pose before the tripod moved.
@@ -162,4 +170,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.3.0\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.3.1\`.
