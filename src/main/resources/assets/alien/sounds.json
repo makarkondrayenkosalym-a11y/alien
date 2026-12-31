@@ -23,5 +23,15 @@
     "sounds": [
       { "name": "alien:tripod_shutdown", "volume": 1.0 }
     ]
+  },
+  "tripod_charge": {
+    "sounds": [
+      { "name": "alien:tripod_charge", "volume": 1.0 }
+    ]
+  },
+  "tripod_heat_ray": {
+    "sounds": [
+      { "name": "alien:tripod_heat_ray", "volume": 1.0 }
+    ]
   }
 }

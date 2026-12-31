@@ -1,6 +1,7 @@
 package com.makar.alien;
 
 import com.makar.alien.entity.TripodEntity;
+import com.makar.alien.entity.TripodScale;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.SpawnPlacements;
@@ -37,16 +38,18 @@ public final class AlienMod {
     public static final RegistryObject<SoundEvent> TRIPOD_SERVO = registerSound("tripod_servo");
     public static final RegistryObject<SoundEvent> TRIPOD_HIT = registerSound("tripod_hit");
     public static final RegistryObject<SoundEvent> TRIPOD_SHUTDOWN = registerSound("tripod_shutdown");
+    public static final RegistryObject<SoundEvent> TRIPOD_CHARGE = registerSound("tripod_charge");
+    public static final RegistryObject<SoundEvent> TRIPOD_HEAT_RAY = registerSound("tripod_heat_ray");
 
     private static RegistryObject<SoundEvent> registerSound(String name) {
         return SOUND_EVENTS.register(name, () ->
                 SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, name)));
     }
 
-    // The visible legs span widely, but the collision core is intentionally narrow so players can approach and pass between them.
+    // The entity bounds track the 81-block rendered tower; the walker separately checks its central service core.
     public static final RegistryObject<EntityType<TripodEntity>> TRIPOD = ENTITY_TYPES.register("tripod",
             () -> EntityType.Builder.<TripodEntity>of(TripodEntity::new, MobCategory.MISC)
-                    .sized(2.2F, 3.6F)
+                    .sized(TripodScale.ENTITY_WIDTH, TripodScale.ENTITY_HEIGHT)
                     .clientTrackingRange(32)
                     .updateInterval(2)
                     .build("tripod"));

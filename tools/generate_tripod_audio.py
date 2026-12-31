@@ -146,3 +146,42 @@ shutdown = (np.sin(phase) + 0.24 * np.sin(phase * 2.02) + 0.1 * np.sin(phase * 3
 shutdown += 0.08 * np.sin(2.0 * np.pi * 1860.0 * t) * np.exp(-t * 5.0)
 shutdown *= np.clip(t / 0.15, 0.0, 1.0)
 write_ogg("tripod_shutdown", shutdown)
+
+
+# Thermal lance charge: a rising pressure oscillator, electrical chatter and growing harmonic load.
+dur = 2.75
+t = np.arange(int(SR * dur), dtype=np.float64) / SR
+progress = np.clip(t / dur, 0.0, 1.0)
+charge_pitch = 42.0 + 178.0 * progress ** 1.22 + 3.5 * np.sin(2.0 * np.pi * 0.38 * t)
+phase = 2.0 * np.pi * np.cumsum(charge_pitch) / SR
+pulse_rate = 5.0 + 13.0 * progress
+pulse = 0.72 + 0.28 * np.sin(2.0 * np.pi * pulse_rate * t)
+charge_hum = (np.sin(phase) * 0.56
+              + np.sin(phase * 1.98 + 0.42) * 0.25
+              + np.sin(phase * 3.04 + 1.1) * 0.14
+              + np.sin(phase * 5.02 + 0.3) * 0.07)
+static = rng.normal(0.0, 1.0, len(t))
+static_low = np.convolve(static, np.ones(120) / 120.0, mode="same")
+static_high = static - static_low
+charge_env = env_adsr(t, dur, attack=0.42, release=0.32) * (0.22 + 0.78 * progress)
+charge_sound = (charge_hum * pulse + static_low * 0.15 + static_high * (0.025 + 0.045 * progress))
+charge_sound *= charge_env
+write_ogg("tripod_charge", charge_sound, peak=0.96)
+
+# Thermal lance firing: a dense, sustained low-frequency beam with an abrasive electrical edge.
+dur = 1.55
+t = np.arange(int(SR * dur), dtype=np.float64) / SR
+beam_pitch = 91.0 + 9.0 * np.sin(2.0 * np.pi * 0.31 * t) + 2.0 * np.sin(2.0 * np.pi * 1.7 * t)
+phase = 2.0 * np.pi * np.cumsum(beam_pitch) / SR
+beam_body = (np.sin(phase) * 0.48
+             + np.sin(phase * 1.51 + 0.7) * 0.24
+             + np.sin(phase * 2.03 + 1.4) * 0.22
+             + np.sin(phase * 4.02 + 0.2) * 0.12
+             + np.sin(2.0 * np.pi * 415.0 * t) * 0.08)
+beam_noise = rng.normal(0.0, 1.0, len(t))
+beam_noise = np.convolve(beam_noise, np.ones(45) / 45.0, mode="same")
+beam_mod = 0.84 + 0.16 * np.sin(2.0 * np.pi * 31.0 * t + 0.6)
+beam_env = env_adsr(t, dur, attack=0.035, release=0.42)
+beam_sound = (beam_body * beam_mod + beam_noise * 0.22) * beam_env
+beam_sound = np.tanh(beam_sound * 1.7)
+write_ogg("tripod_heat_ray", beam_sound, peak=0.98)

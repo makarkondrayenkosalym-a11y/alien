@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -18,40 +19,69 @@ import java.util.Map;
 import java.util.PriorityQueue;
 
 /**
- * Surface graph navigation and planted-foot locomotion for the six-legged tripod.
+ * Surface graph navigation and planted-foot locomotion for the dedicated three-leg Blockbench rig.
  *
- * The body is advanced from the world-space anchors of the three supporting legs.
- * The other tripod lifts, reaches a real collision surface, and becomes the next support set.
+ * Two world-space foot anchors carry the chassis while the third authored leg makes a long reach.
  * Only loaded chunks are queried; this controller never force-loads terrain.
  */
 public final class TripodSurfaceWalker {
-    private static final float[] FOOT_X = {-3.019F, 3.028F, 3.174F, -3.151F, -2.888F, 3.272F};
-    private static final float[] FOOT_Z = {-1.102F, -1.087F, 0.587F, 0.561F, -2.768F, -2.746F};
-    private static final float[] PHASE = {Mth.PI, 0.0F, Mth.PI, 0.0F, 0.0F, Mth.PI};
+    public static final int LEG_COUNT = TripodGaitController.LEG_COUNT;
 
-    private static final float STANCE_FRACTION = 0.68F;
-    private static final float STRIDE_LENGTH = 4.0F;
-    public static final float GAIT_RATE = Mth.TWO_PI / 86.0F;
-    private static final double MAX_STEP_UP = 7.0D;
-    private static final double MAX_STEP_DOWN = 6.0D;
-    private static final int MAX_SEARCH_NODES = 1800;
-    private static final int SURFACE_SCAN_UP = 8;
+    // Exact sole-centre coordinates are shared with TripodModel through TripodScale.
+    // Public aliases preserve the model API; timing and phase ownership live in TripodGaitController.
+    public static final float STANCE_FRACTION = TripodGaitController.STANCE_FRACTION;
+    public static final float STRIDE_LENGTH = TripodGaitController.STRIDE_LENGTH;
+    public static final float STEP_LIFT = TripodGaitController.STEP_LIFT;
+    public static final float GAIT_RATE = TripodGaitController.GAIT_RATE;
+    private static final float MIN_GAIT_MULTIPLIER = TripodGaitController.MIN_RATE_MULTIPLIER;
+    private static final float MAX_GAIT_MULTIPLIER = TripodGaitController.MAX_RATE_MULTIPLIER;
+
+    public static Vec3 swingSideOffset(int legIndex, float progress, float yawDegrees) {
+        return TripodGaitController.swingSideOffset(legIndex, progress, yawDegrees);
+    }
+
+    public static float swingReach(float progress) {
+        return TripodGaitController.swingReach(progress);
+    }
+
+    public static float swingLiftFactor(float progress) {
+        return TripodGaitController.swingLiftFactor(progress);
+    }
+
+    public static boolean isLegActive(int index) {
+        return index >= 0 && index < LEG_COUNT;
+    }
+    public static final int SWING_COLLISION_SAMPLES = 15;
+    private static final double MAX_STEP_UP = 2.25D;
+    private static final double MAX_STEP_DOWN = 3.375D;
+    private static final int MAX_SEARCH_NODES = 2000;
+    private static final int SURFACE_SCAN_UP = 5;
     private static final int SURFACE_SCAN_DOWN = 6;
 
     private final TripodEntity entity;
+    private final TripodGaitController gait = new TripodGaitController();
+    private final TripodTurnController turn = new TripodTurnController();
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
-    private final Vec3[] footAnchors = new Vec3[6];
-    private final Vec3[] swingStarts = new Vec3[6];
-    private final Vec3[] swingTargets = new Vec3[6];
-    private final boolean[] swinging = new boolean[6];
+    private final Vec3[] footAnchors = new Vec3[LEG_COUNT];
+    // Raw gait coordinate at which each planted anchor was acquired.
+    private final float[] footStrideBaseline = new float[LEG_COUNT];
+    private final Vec3[] swingStarts = new Vec3[LEG_COUNT];
+    private final Vec3[] swingTargets = new Vec3[LEG_COUNT];
+    private final boolean[] footAnchorValid = new boolean[LEG_COUNT];
+    private final boolean[] swingStartValid = new boolean[LEG_COUNT];
+    private final boolean[] swinging = new boolean[LEG_COUNT];
+    private final boolean[] swingTargetValid = new boolean[LEG_COUNT];
+    private final float[] swingYaw = new float[LEG_COUNT];
+    private final int[] swingProbeCooldown = new int[LEG_COUNT];
     private boolean initialized;
 
     private Vec3 destination;
     private List<SurfaceNode> route = Collections.emptyList();
     private int routeIndex;
     private int routeCooldown;
-    private float gaitPhase;
     private int stuckTicks;
+    private boolean allowGaitAdvance = true;
+    private boolean stopping;
 
     public TripodSurfaceWalker(TripodEntity entity) {
         this.entity = entity;
@@ -62,6 +92,8 @@ public final class TripodSurfaceWalker {
             clearDestination();
             return;
         }
+        stopping = false;
+        allowGaitAdvance = true;
         if (destination == null || destination.distanceToSqr(target) > 9.0D) {
             destination = target;
             route = Collections.emptyList();
@@ -77,7 +109,7 @@ public final class TripodSurfaceWalker {
         route = Collections.emptyList();
         routeIndex = 0;
         routeCooldown = 0;
-        entity.setWalkerMotion(gaitPhase, false);
+        stopping = true;
     }
 
     public boolean isMoving() {
@@ -90,19 +122,21 @@ public final class TripodSurfaceWalker {
         }
 
         entity.getNavigation().stop();
-        boolean walkingRequested = destination != null;
-        entity.setNoGravity(walkingRequested);
-        if (walkingRequested) {
-            entity.setDeltaMovement(Vec3.ZERO);
-            entity.resetFallDistance();
-        }
 
         if (!initialized) {
             initializeFeet();
         }
 
         if (destination == null) {
-            entity.setWalkerMotion(gaitPhase, false);
+            if (stopping) {
+                tickStopping();
+                return;
+            }
+            turn.tick(0.0F);
+            entity.setNoGravity(false);
+            entity.setYBodyRot(entity.getYRot());
+            entity.setYHeadRot(entity.getYRot());
+            entity.setWalkerMotion(gait.phase(), false, gait.rate());
             return;
         }
 
@@ -114,9 +148,26 @@ public final class TripodSurfaceWalker {
             routeCooldown = 45;
         }
         if (route.isEmpty()) {
-            entity.setWalkerMotion(gaitPhase, false);
+            // If the graph cannot connect two nearby surface samples, use a conservative
+            // ground-following step. It still requires a real support surface and clear
+            // chassis volume, so it can rescue player pursuit on open terrain without
+            // walking through walls, gaps or unloaded chunks.
+            if (tryDirectGroundFallback()) {
+                return;
+            }
+
+            // Do not freeze the gait in the middle of recovery when route search fails.
+            // Advance only the already-started step until the three-foot support window;
+            // tickStopping keeps the two planted supports under the body and lands the
+            // lifted foot on its verified target (or returns it to its last valid support).
+            tickStopping();
             return;
         }
+
+        // Disable gravity only while a valid planted-foot route is being traversed.
+        entity.setNoGravity(true);
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.resetFallDistance();
 
         Vec3 body = entity.position();
         while (routeIndex < route.size() - 1) {
@@ -127,55 +178,78 @@ public final class TripodSurfaceWalker {
             routeIndex++;
         }
 
-        Vec3 waypoint = route.get(Math.min(routeIndex, route.size() - 1)).center();
+        Vec3 waypoint = selectLookAheadWaypoint(body);
         Vec3 heading = new Vec3(waypoint.x - body.x, 0.0D, waypoint.z - body.z);
         if (heading.lengthSqr() < 0.01D) {
             heading = new Vec3(destination.x - body.x, 0.0D, destination.z - body.z);
         }
+        float yawDelta = 0.0F;
         if (heading.lengthSqr() > 0.0001D) {
             heading = heading.normalize();
             float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
-            float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
-            entity.setYRot(entity.getYRot() + Mth.clamp(yawDelta, -2.8F, 2.8F));
-            entity.setYHeadRot(entity.getYRot());
+            yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
+            applyInertialTurn(yawDelta);
         }
 
-        gaitPhase = (gaitPhase + GAIT_RATE) % Mth.TWO_PI;
+        double remainingDistance = Math.sqrt(horizontalDistanceSqr(body, destination));
+        gait.updateRate(remainingDistance, yawDelta);
+        if (allowGaitAdvance) {
+            gait.advance();
+        }
         updateFootCycle(waypoint.y);
-        entity.setWalkerMotion(gaitPhase, true);
-        Vec3 supportedBody = calculateBodyFromSupport();
-        if (supportedBody == null) {
-            stuckTicks++;
-            if (stuckTicks > 20) {
-                routeCooldown = 0;
-                stuckTicks = 0;
-            }
+        if (hasUnresolvedSwingTarget()) {
+            allowGaitAdvance = false;
+            entity.setWalkerMotion(gait.phase(), false, gait.rate());
             return;
         }
-
         Vec3 current = entity.position();
-        double dx = supportedBody.x - current.x;
-        double dz = supportedBody.z - current.z;
-        double dy = supportedBody.y - current.y;
+        double desiredStep = Mth.clamp(getStrideSpeedPerTick() * 0.96D, 0.12D, 0.38D);
+        Vec3 next = null;
 
-        // A planted stance triangle advances the body continuously. Vertical movement is
-        // deliberately slower, so climbing happens as a sequence of deliberate foot placements.
-        double moveX = Mth.clamp(dx * 0.34D, -0.13D, 0.13D);
-        double moveZ = Mth.clamp(dz * 0.34D, -0.13D, 0.13D);
-        double moveY = Mth.clamp(dy * 0.22D, -0.075D, 0.095D);
-        Vec3 next = current.add(moveX, moveY, moveZ);
+        // The two planted feet pull the colossal chassis forward. This is the primary
+        // flat-ground drive path; a ground-probed step is retained only as a recovery path
+        // when anchors cannot produce a clear, nonzero body displacement.
+        if (Math.abs(waypoint.y - current.y) <= 1.35D) {
+            next = findSupportDrivenStep(current, desiredStep * 1.04D);
+            if (next == null) {
+                next = findGroundedStep(heading, desiredStep);
+            }
+        }
 
-        if (isBodyClearAt(next.x, next.y, next.z)) {
+        // Keep the original support-driven solver for genuine vertical surface transitions
+        // (logs, trunks and raised terrain), where a flat-ground step is not appropriate.
+        if (next == null && Math.abs(waypoint.y - current.y) > 1.35D) {
+            Vec3 supportedBody = calculateBodyFromSupport();
+            if (supportedBody != null) {
+                double dy = supportedBody.y - current.y;
+                Vec3 horizontalStep = calculateForwardStep(
+                        current, supportedBody, getStrideSpeedPerTick() * 0.96D);
+                double moveY = Mth.clamp(dy * 0.22D, -0.075D, 0.095D);
+                Vec3 candidate = current.add(horizontalStep.x, moveY, horizontalStep.z);
+                if (candidate.distanceToSqr(current) > 0.0001D
+                        && bodyClearAt(candidate.x, candidate.y, candidate.z)) {
+                    next = candidate;
+                }
+            }
+        }
+
+        if (next != null) {
             entity.setPos(next.x, next.y, next.z);
             entity.resetFallDistance();
             stuckTicks = 0;
+            allowGaitAdvance = true;
         } else {
+            // If a valid swing has already lifted, let that foot finish its safe arc and
+            // plant. Freeze only before the next take-off; this avoids both in-place cycling
+            // and a permanent mid-air foot when the chassis meets a temporary obstruction.
+            allowGaitAdvance = hasSwingingLeg() && !hasUnresolvedSwingTarget();
             stuckTicks++;
             if (stuckTicks >= 5) {
                 routeCooldown = 0;
                 stuckTicks = 0;
             }
         }
+        entity.setWalkerMotion(gait.phase(), next != null || hasSwingingLeg(), gait.rate());
 
         if (horizontalDistanceSqr(entity.position(), destination) < 6.25D
                 && Math.abs(entity.getY() - destination.y) < 3.0D) {
@@ -183,6 +257,228 @@ public final class TripodSurfaceWalker {
         }
     }
 
+    /**
+     * Aim several route nodes ahead when the corridor is clear. A* returns a block-by-block
+     * path; steering at every adjacent node makes a giant machine weave left/right along the
+     * grid. The corridor probe keeps this shortcut honest around walls, cliffs and gaps.
+     */
+    private Vec3 selectLookAheadWaypoint(Vec3 body) {
+        int lastCandidate = Math.min(route.size() - 1, routeIndex + 8);
+        Vec3 chosen = route.get(Math.min(routeIndex, route.size() - 1)).center();
+        for (int i = routeIndex + 1; i <= lastCandidate; i++) {
+            Vec3 candidate = route.get(i).center();
+            if (horizontalDistanceSqr(body, candidate) > 144.0D
+                    || Math.abs(candidate.y - body.y) > 2.25D) {
+                break;
+            }
+            if (!hasClearGroundCorridor(body, candidate)) {
+                break;
+            }
+            chosen = candidate;
+        }
+        return chosen;
+    }
+
+    private boolean hasClearGroundCorridor(Vec3 start, Vec3 end) {
+        double distance = Math.sqrt(horizontalDistanceSqr(start, end));
+        int samples = Math.max(1, Mth.ceil((float) (distance / 2.0D)));
+        for (int i = 1; i <= samples; i++) {
+            double t = i / (double) samples;
+            double x = Mth.lerp(t, start.x, end.x);
+            double z = Mth.lerp(t, start.z, end.z);
+            double expectedY = Mth.lerp(t, start.y, end.y);
+            Vec3 support = sampleLandingSurface(x, z, expectedY);
+            if (support == null || Math.abs(support.y - expectedY) > 2.25D
+                    || !bodyClearAt(x, expectedY, z)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Apply angular acceleration/braking and keep Minecraft's body/head yaw in sync. */
+    private void applyInertialTurn(float yawError) {
+        float yawStep = turn.tick(yawError);
+        if (Math.abs(yawStep) < 0.0001F) {
+            return;
+        }
+        float yaw = entity.getYRot() + yawStep;
+        entity.setYRot(yaw);
+        entity.setYBodyRot(yaw);
+        entity.setYHeadRot(yaw);
+    }
+
+    /**
+     * Finish an already lifted step before freezing the gait. The body keeps following the
+     * two planted supports while the final foot returns to the ground, avoiding mid-air snaps.
+     */
+    private void tickStopping() {
+        if (!hasSwingingLeg()) {
+            finishIdleStance();
+            return;
+        }
+
+        entity.setNoGravity(true);
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.resetFallDistance();
+        if (!hasUnresolvedSwingTarget()) {
+            gait.advanceStopping();
+        }
+        updateFootCycle(entity.getY());
+        if (hasUnresolvedSwingTarget()) {
+            entity.setWalkerMotion(gait.phase(), false, gait.rate());
+            return;
+        }
+
+        Vec3 supportedBody = calculateBodyFromSupport();
+        if (supportedBody != null) {
+            Vec3 current = entity.position();
+            Vec3 horizontalStep = calculateForwardStep(current, supportedBody,
+                    getStrideSpeedPerTick() * 0.92D);
+            double moveY = Mth.clamp((supportedBody.y - current.y) * 0.22D, -0.055D, 0.075D);
+            Vec3 next = current.add(horizontalStep.x, moveY, horizontalStep.z);
+            if (isBodyClearAt(next.x, next.y, next.z)) {
+                entity.setPos(next.x, next.y, next.z);
+                entity.resetFallDistance();
+            }
+        }
+
+        entity.setWalkerMotion(gait.phase(), true, gait.rate());
+        if (!hasSwingingLeg()) {
+            finishIdleStance();
+        }
+    }
+
+    /**
+     * Lock the walker in the all-feet-down interval only after the server's actual swing
+     * state confirms every leg has landed. Clear the replicated swing marker as a final
+     * guard against a client holding the last lifted pose.
+     */
+    private void finishIdleStance() {
+        stopping = false;
+        allowGaitAdvance = true;
+        entity.clearWalkerSwing();
+        entity.setNoGravity(false);
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.setWalkerMotion(gait.phase(), false, gait.rate());
+    }
+
+    private boolean hasSwingingLeg() {
+        // Use the authoritative per-leg state, not a phase-only prediction. A route or
+        // collision failure must never freeze a foot that is still in its recovery arc.
+        for (int i = 0; i < LEG_COUNT; i++) {
+            if (isLegActive(i) && swinging[i]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Find a short, collision-checked step over a real loaded ground surface.
+     * Several shorter probes are attempted so slab edges and uneven terrain do not
+     * make the walker freeze at the first failed full-length sample.
+     */
+    private Vec3 findGroundedStep(Vec3 heading, double desiredDistance) {
+        if (heading == null || heading.lengthSqr() < 0.0001D) {
+            return null;
+        }
+        Vec3 direction = new Vec3(heading.x, 0.0D, heading.z).normalize();
+        Vec3 current = entity.position();
+        double[] backoff = {1.0D, 0.72D, 0.48D, 0.28D, 0.14D};
+
+        for (double fraction : backoff) {
+            double distance = Math.min(desiredDistance * fraction, 0.40D);
+            if (distance < 0.025D) {
+                continue;
+            }
+
+            double x = current.x + direction.x * distance;
+            double z = current.z + direction.z * distance;
+            Vec3 support = sampleLandingSurface(x, z, current.y);
+            if (support == null) {
+                continue;
+            }
+
+            double heightDelta = support.y - current.y;
+            if (heightDelta > 1.35D || heightDelta < -1.60D) {
+                continue;
+            }
+
+            // Ease onto the sampled height instead of snapping the whole 81-block rig.
+            double moveY = Mth.clamp(heightDelta * 0.30D, -0.18D, 0.18D);
+            Vec3 candidate = new Vec3(x, current.y + moveY, z);
+            if (candidate.distanceToSqr(current) < 0.0001D) {
+                continue;
+            }
+            if (bodyClearAt(candidate.x, candidate.y, candidate.z)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private boolean tryDirectGroundFallback() {
+        Vec3 current = entity.position();
+        Vec3 toTarget = new Vec3(destination.x - current.x, 0.0D, destination.z - current.z);
+        double distance = toTarget.length();
+        if (distance < 0.75D) {
+            entity.setNoGravity(false);
+            entity.setWalkerMotion(gait.phase(), false, gait.rate());
+            return false;
+        }
+
+        Vec3 heading = toTarget.scale(1.0D / distance);
+        float desiredYaw = (float) (Mth.atan2(-heading.x, heading.z) * Mth.RAD_TO_DEG);
+        float yawDelta = Mth.wrapDegrees(desiredYaw - entity.getYRot());
+        gait.updateRate(distance, yawDelta);
+        applyInertialTurn(yawDelta);
+
+        // Validate the chassis step first. A failed terrain probe must not start a new
+        // airborne leg cycle that then has to be awkwardly cancelled by the stop routine.
+        double desiredStep = Math.min(Mth.clamp(getStrideSpeedPerTick(), 0.12D, 0.34D), distance);
+        Vec3 next = findSupportDrivenStep(current, desiredStep * 1.04D);
+        if (next == null) {
+            next = findGroundedStep(heading, desiredStep);
+        }
+        if (next == null) {
+            entity.setNoGravity(false);
+            entity.setWalkerMotion(gait.phase(), false, gait.rate());
+            return false;
+        }
+
+        double preferredY = next.y;
+        if (allowGaitAdvance) {
+            gait.advance();
+        }
+        updateFootCycle(preferredY);
+        if (hasUnresolvedSwingTarget()) {
+            allowGaitAdvance = false;
+            entity.setWalkerMotion(gait.phase(), false, gait.rate());
+            return false;
+        }
+        entity.setNoGravity(true);
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.setPos(next.x, next.y, next.z);
+        entity.resetFallDistance();
+        entity.setWalkerMotion(gait.phase(), true, gait.rate());
+        allowGaitAdvance = true;
+        stuckTicks = 0;
+        return true;
+    }
+
+    /**
+     * Distance-based heavy pursuit cadence. Far targets make the machine commit to a faster,
+     * longer-running march; close approaches and sharp turns slow it down to preserve control.
+     */
+    private float getGaitSpeedMultiplier() {
+        return gait.speedMultiplier();
+    }
+
+    /** Exact forward travel per tick for the active stride duration. */
+    private double getStrideSpeedPerTick() {
+        return gait.strideSpeedPerTick();
+    }
     private void initializeFeet() {
         double baseX = entity.getX();
         double baseZ = entity.getZ();
@@ -195,136 +491,456 @@ public final class TripodSurfaceWalker {
         }
 
         for (int i = 0; i < footAnchors.length; i++) {
-            float phase = PHASE[i] % Mth.TWO_PI;
-            float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
-            float stanceProgress = phase < stanceEnd ? phase / stanceEnd : 0.5F;
-            float strideLocalZ = STRIDE_LENGTH * 0.5F - stanceProgress * STRIDE_LENGTH;
-            Vec3 offset = rotatedFootOffset(i, strideLocalZ);
+            if (!isLegActive(i)) {
+                footAnchors[i] = null;
+                swingStarts[i] = null;
+                swingTargets[i] = null;
+                footAnchorValid[i] = false;
+                swingStartValid[i] = false;
+                swinging[i] = false;
+                swingTargetValid[i] = false;
+                entity.clearWalkerFootAnchor(i);
+                continue;
+            }
+            // Static stance uses the real authored sole position, not a phase-dependent stride.
+            footStrideBaseline[i] = gait.sample(i).strideOffset;
+            Vec3 offset = rotatedFootOffset(i, 0.0F);
             double x = baseX + offset.x;
             double z = baseZ + offset.z;
             footAnchors[i] = sampleLandingSurface(x, z, baseY);
-            if (footAnchors[i] == null) {
-                footAnchors[i] = new Vec3(x, baseY, z);
+            footAnchorValid[i] = footAnchors[i] != null;
+            swingStartValid[i] = footAnchorValid[i];
+            if (footAnchorValid[i]) {
+                swingStarts[i] = footAnchors[i];
+                swingTargets[i] = footAnchors[i];
+                entity.setWalkerFootAnchor(i, footAnchors[i]);
+            } else {
+                // Neutral pose seed only: it is not a real support point or network anchor.
+                footAnchors[i] = null;
+                swingStarts[i] = new Vec3(x, baseY, z);
+                swingTargets[i] = null;
+                entity.clearWalkerFootAnchor(i);
             }
-            swingStarts[i] = footAnchors[i];
-            swingTargets[i] = footAnchors[i];
+            swingTargetValid[i] = false;
         }
         initialized = true;
     }
 
     private void updateFootCycle(double preferredLandingY) {
-        boolean[] nowSwinging = new boolean[6];
-        boolean[] enteringSwing = new boolean[6];
-        boolean[] landing = new boolean[6];
-        float[] phaseProgress = new float[6];
-        float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
+        boolean[] nowSwinging = new boolean[LEG_COUNT];
+        boolean[] nowSupporting = new boolean[LEG_COUNT];
+        boolean[] enteringSwing = new boolean[LEG_COUNT];
+        boolean[] landing = new boolean[LEG_COUNT];
+        float[] phaseProgress = new float[LEG_COUNT];
+        float[] supportWeights = new float[LEG_COUNT];
 
-        for (int i = 0; i < 6; i++) {
-            float phase = (gaitPhase + PHASE[i]) % Mth.TWO_PI;
-            if (phase < 0.0F) {
-                phase += Mth.TWO_PI;
+        for (int i = 0; i < LEG_COUNT; i++) {
+            if (!isLegActive(i)) {
+                continue;
             }
-            nowSwinging[i] = phase >= stanceEnd;
-            phaseProgress[i] = nowSwinging[i]
-                    ? (phase - stanceEnd) / (Mth.TWO_PI - stanceEnd)
-                    : phase / stanceEnd;
-            enteringSwing[i] = nowSwinging[i] && !swinging[i];
-            landing[i] = !nowSwinging[i] && swinging[i];
+            TripodGaitController.LegSample sample = gait.sample(i);
+            nowSwinging[i] = sample.swinging;
+            nowSupporting[i] = !sample.swinging;
+            phaseProgress[i] = sample.swinging ? sample.swingProgress : sample.stanceProgress;
+            supportWeights[i] = sample.supportWeight;
+            enteringSwing[i] = sample.swinging && !swinging[i];
+            landing[i] = !sample.swinging && swinging[i];
         }
 
-        // A completed swing locks its sole onto the actual sampled collision surface.
-        for (int i = 0; i < 6; i++) {
-            if (landing[i]) {
-                footAnchors[i] = swingTargets[i];
-                entity.onFootPlant(BlockPos.containing(
-                        footAnchors[i].x, footAnchors[i].y - 0.02D, footAnchors[i].z));
+        // A completed swing locks its sole onto a confirmed collision surface. Failed probes
+        // keep the previous anchor and never emit a false footfall or damage pulse.
+        for (int i = 0; i < LEG_COUNT; i++) {
+            if (isLegActive(i) && landing[i]) {
+                if (swingTargetValid[i] && swingTargets[i] != null) {
+                    footAnchors[i] = swingTargets[i];
+                    footAnchorValid[i] = true;
+                    footStrideBaseline[i] = -STRIDE_LENGTH * 0.5F;
+                    entity.setWalkerFootAnchor(i, footAnchors[i]);
+                    entity.onFootPlant(footAnchors[i]);
+                } else if (swingStartValid[i] && swingStarts[i] != null) {
+                    footAnchors[i] = swingStarts[i];
+                    footAnchorValid[i] = true;
+                    entity.setWalkerFootAnchor(i, footAnchors[i]);
+                } else {
+                    footAnchors[i] = null;
+                    footAnchorValid[i] = false;
+                    entity.clearWalkerFootAnchor(i);
+                }
+                entity.clearWalkerSwing();
+                swingTargetValid[i] = false;
+                swingStartValid[i] = false;
+                swingProbeCooldown[i] = 0;
             }
         }
 
-        Vec3 supportBody = calculateBodyFromSupport(nowSwinging, phaseProgress);
+        Vec3 supportBody = calculateBodyFromSupport(nowSupporting, phaseProgress, supportWeights);
         if (supportBody == null) {
             supportBody = entity.position();
         }
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < LEG_COUNT; i++) {
+            if (!isLegActive(i)) {
+                swinging[i] = false;
+                continue;
+            }
+
+            if (swingProbeCooldown[i] > 0) {
+                swingProbeCooldown[i]--;
+            }
             if (enteringSwing[i]) {
-                swingStarts[i] = footAnchors[i];
-                Vec3 baseOffset = rotatedFootOffset(i, 0.0F);
-                float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
-                Vec3 forward = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
-                // The next planted position is the leading end of the stance sweep.
-                Vec3 proposed = supportBody.add(baseOffset).add(forward.scale(STRIDE_LENGTH * 0.5D));
-                swingTargets[i] = sampleLandingSurface(proposed.x, proposed.z, preferredLandingY);
-                if (swingTargets[i] == null) {
-                    // A foot cannot transfer weight to an unverified point in the air.
-                    swingTargets[i] = swingStarts[i];
+                // Only a previously confirmed support can be the takeoff anchor.
+                // Missing contacts are reacquired once by the throttled retry below.
+                swingStarts[i] = footAnchorValid[i] ? footAnchors[i] : null;
+                swingStartValid[i] = swingStarts[i] != null;
+                swingYaw[i] = entity.getYRot();
+                swingTargetValid[i] = false;
+                swingProbeCooldown[i] = 0;
+            }
+
+            // Retry takeoff contact and landing clearance at bounded intervals.
+            if (nowSwinging[i] && !swingTargetValid[i] && swingProbeCooldown[i] <= 0) {
+                if (swingStarts[i] == null) {
+                    Vec3 expected = entity.position().add(rotatedFootOffset(
+                            i, relativeStrideOffset(STRIDE_LENGTH * 0.5F, footStrideBaseline[i])));
+                    Vec3 reacquired = sampleLandingSurface(expected.x, expected.z, preferredLandingY);
+                    if (reacquired != null) {
+                        swingStarts[i] = reacquired;
+                        swingStartValid[i] = true;
+                        footAnchors[i] = reacquired;
+                        footAnchorValid[i] = true;
+                        entity.setWalkerFootAnchor(i, reacquired);
+                    }
+                }
+                if (swingStarts[i] != null) {
+                    Vec3 landingSurface = findSafeLanding(i, supportBody, preferredLandingY);
+                    swingTargetValid[i] = landingSurface != null;
+                    swingTargets[i] = landingSurface != null ? landingSurface : swingStarts[i];
+                    entity.setWalkerSwing(i, swingStarts[i], swingTargets[i], swingYaw[i]);
+                    swingProbeCooldown[i] = landingSurface != null ? 0 : 5;
+                } else {
+                    swingProbeCooldown[i] = 5;
                 }
             }
 
             if (nowSwinging[i]) {
-                float t = phaseProgress[i];
-                float eased = t * t * (3.0F - 2.0F * t);
-                Vec3 start = swingStarts[i];
-                Vec3 end = swingTargets[i];
-                Vec3 interpolated = start.lerp(end, eased);
-                double lift = Math.sin(t * Math.PI) * 0.85D;
-                footAnchors[i] = new Vec3(interpolated.x, interpolated.y + lift, interpolated.z);
+                if (swingStarts[i] != null) {
+                    float t = phaseProgress[i];
+                    entity.setWalkerSwingProgress(t);
+                    float reach = swingReach(t);
+                    Vec3 start = swingStarts[i];
+                    Vec3 end = swingTargetValid[i] && swingTargets[i] != null
+                            ? swingTargets[i] : start;
+                    Vec3 interpolated = start.lerp(end, reach);
+                    Vec3 sideArc = swingSideOffset(i, t, swingYaw[i]);
+                    double lift = STEP_LIFT * swingLiftFactor(t)
+                            * (1.0D + (getGaitSpeedMultiplier() - 1.0D) * 0.08D);
+                    footAnchors[i] = interpolated.add(sideArc).add(0.0D, lift, 0.0D);
+                } else {
+                    footAnchors[i] = null;
+                    footAnchorValid[i] = false;
+                }
             }
             swinging[i] = nowSwinging[i];
         }
     }
 
-    private Vec3 calculateBodyFromSupport() {
-        boolean[] support = new boolean[6];
-        float[] progress = new float[6];
-        float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
-        for (int i = 0; i < 6; i++) {
-            float phase = (gaitPhase + PHASE[i]) % Mth.TWO_PI;
-            if (phase < 0.0F) {
-                phase += Mth.TWO_PI;
+    private boolean hasUnresolvedSwingTarget() {
+        for (int i = 0; i < LEG_COUNT; i++) {
+            if (swinging[i] && !swingTargetValid[i]) {
+                return true;
             }
-            support[i] = phase < stanceEnd;
-            progress[i] = phase / stanceEnd;
         }
-        return calculateBodyFromSupport(support, progress);
+        return false;
     }
 
-    private Vec3 calculateBodyFromSupport(boolean[] support, float[] progress) {
+    private Vec3 findSafeLanding(int legIndex, Vec3 supportBody, double preferredLandingY) {
+        Vec3 start = swingStarts[legIndex];
+        if (start == null) {
+            return null;
+        }
+        Vec3 baseOffset = rotatedFootOffset(legIndex, 0.0F, swingYaw[legIndex]);
+        float yaw = swingYaw[legIndex] * Mth.DEG_TO_RAD;
+        Vec3 forward = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
+        double[] reachFractions = {1.0D, 0.94D, 0.88D, 0.82D, 0.76D, 0.70D, 0.64D, 0.58D};
+
+        for (double fraction : reachFractions) {
+            // Plant ahead by the actual body travel expected during this swing.
+            Vec3 proposed = supportBody.add(baseOffset)
+                    .add(forward.scale(landingAdvanceDistance() * fraction));
+            Vec3 surface = sampleLandingSurface(proposed.x, proposed.z, preferredLandingY);
+            if (surface == null) {
+                continue;
+            }
+            double maximumLandingDistance = STRIDE_LENGTH * TripodGaitController.MAX_LANDING_FRACTION;
+            if (start.distanceToSqr(surface) > maximumLandingDistance * maximumLandingDistance) {
+                continue;
+            }
+            if (isSwingPathClear(legIndex, start, surface)) {
+                return surface;
+            }
+        }
+
+        // Player-directed stomps are optional overrides. They must still fit one real
+        // leg cycle and pass the same swept-volume test as an ordinary landing.
+        Vec3 stomp = findPlayerStompLanding(supportBody);
+        if (stomp != null
+                && start.distanceToSqr(stomp) <= Math.pow(
+                        STRIDE_LENGTH * TripodGaitController.MAX_LANDING_FRACTION, 2.0D)
+                && isSwingPathClear(legIndex, start, stomp)) {
+            return stomp;
+        }
+        return null;
+    }
+
+    private boolean isSwingPathClear(int legIndex, Vec3 start, Vec3 target) {
+        // A longer stride and higher lift need a denser swept-volume path test.
+        for (int sample = 1; sample <= SWING_COLLISION_SAMPLES; sample++) {
+            float t = sample / (float) (SWING_COLLISION_SAMPLES + 1);
+            float reach = swingReach(t);
+            Vec3 centre = start.lerp(target, reach)
+                    .add(swingSideOffset(legIndex, t, swingYaw[legIndex]))
+                    .add(0.0D, STEP_LIFT * swingLiftFactor(t), 0.0D);
+            // The actual lower strut below the ankle is about 11 blocks long. Sweep its
+            // complete collision corridor with the foot pad; leaves remain pass-through.
+            AABB toeStrutVolume = new AABB(
+                    centre.x - 0.58D, centre.y + 0.02D, centre.z - 0.58D,
+                    centre.x + 0.58D, centre.y + 11.2D, centre.z + 0.58D);
+            AABB footPadVolume = new AABB(
+                    centre.x - 1.20D, centre.y + 0.02D, centre.z - 1.20D,
+                    centre.x + 1.20D, centre.y + 2.15D, centre.z + 1.20D);
+
+            if (!isCollisionVolumeClear(toeStrutVolume) || !isCollisionVolumeClear(footPadVolume)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isCollisionVolumeClear(AABB volume) {
+        int minX = Mth.floor(volume.minX);
+        int minY = Mth.floor(volume.minY);
+        int minZ = Mth.floor(volume.minZ);
+        int maxX = Mth.floor(volume.maxX);
+        int maxY = Mth.floor(volume.maxY);
+        int maxZ = Mth.floor(volume.maxZ);
+        for (BlockPos pos : BlockPos.betweenClosed(minX, minY, minZ, maxX, maxY, maxZ)) {
+            if (!entity.level().hasChunkAt(pos)) {
+                return false;
+            }
+            BlockState state = entity.level().getBlockState(pos);
+            if (state.is(BlockTags.LEAVES)) {
+                continue;
+            }
+            VoxelShape shape = state.getCollisionShape(entity.level(), pos);
+            if (shape.isEmpty()) {
+                continue;
+            }
+            for (AABB local : shape.toAabbs()) {
+                if (volume.intersects(local.move(pos.getX(), pos.getY(), pos.getZ()))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     */
+    /**
+     * Move the chassis from the actual planted-foot support estimate. A failed support
+     * estimate or blocked candidate returns null so the caller can use the conservative
+     * collision-checked ground step instead of freezing.
+     */
+    private Vec3 findSupportDrivenStep(Vec3 current, double maxForwardStep) {
+        Vec3 supportedBody = calculateBodyFromSupport();
+        if (supportedBody == null) {
+            return null;
+        }
+        Vec3 horizontal = calculateForwardStep(current, supportedBody, maxForwardStep);
+        double moveY = Mth.clamp((supportedBody.y - current.y) * 0.22D, -0.14D, 0.18D);
+        Vec3 candidate = current.add(horizontal.x, moveY, horizontal.z);
+        if (candidate.distanceToSqr(current) <= 0.0001D
+                || !bodyClearAt(candidate.x, candidate.y, candidate.z)) {
+            return null;
+        }
+        return candidate;
+    }
+
+    private Vec3 calculateForwardStep(Vec3 current, Vec3 supportedBody, double forwardLimit) {
+        float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
+        double forwardX = -Mth.sin(yaw);
+        double forwardZ = Mth.cos(yaw);
+        double rightX = forwardZ;
+        double rightZ = -forwardX;
+
+        double dx = supportedBody.x - current.x;
+        double dz = supportedBody.z - current.z;
+        double forwardDelta = dx * forwardX + dz * forwardZ;
+        double lateralDelta = dx * rightX + dz * rightZ;
+
+        // The planted feet remain fixed in world space while the tower follows their load.
+        // Allow a small reverse correction and a wider lateral pull so the chassis can
+        // settle over its supports during a turn instead of slipping into a forward-only arc.
+        double reverseLimit = Math.min(0.11D, forwardLimit * 0.28D);
+        double forwardStep = Mth.clamp(forwardDelta * 0.94D, -reverseLimit, forwardLimit);
+        double lateralLimit = Math.min(0.12D, forwardLimit * 0.34D);
+        double lateralStep = Mth.clamp(lateralDelta * 0.46D, -lateralLimit, lateralLimit);
+        return new Vec3(
+                forwardX * forwardStep + rightX * lateralStep,
+                0.0D,
+                forwardZ * forwardStep + rightZ * lateralStep);
+    }
+
+    private Vec3 calculateBodyFromSupport() {
+        boolean[] support = new boolean[LEG_COUNT];
+        float[] progress = new float[LEG_COUNT];
+        float[] weights = new float[LEG_COUNT];
+        for (int i = 0; i < LEG_COUNT; i++) {
+            if (!isLegActive(i)) {
+                continue;
+            }
+            TripodGaitController.LegSample sample = gait.sample(i);
+            support[i] = !sample.swinging;
+            progress[i] = sample.stanceProgress;
+            weights[i] = sample.supportWeight;
+        }
+        return calculateBodyFromSupport(support, progress, weights);
+    }
+
+    private Vec3 calculateBodyFromSupport(boolean[] support, float[] progress, float[] weights) {
         double sumX = 0.0D;
         double sumY = 0.0D;
         double sumZ = 0.0D;
+        double totalWeight = 0.0D;
         int count = 0;
+        Vec3 firstContact = null;
+        Vec3 secondContact = null;
 
-        for (int i = 0; i < 6; i++) {
-            if (!support[i] || footAnchors[i] == null) {
+        for (int i = 0; i < LEG_COUNT; i++) {
+            if (!support[i] || !footAnchorValid[i] || footAnchors[i] == null) {
                 continue;
             }
 
             // During stance, the foot stays fixed in world space while the hip passes over it.
-            float strideLocalZ = STRIDE_LENGTH * 0.5F - progress[i] * STRIDE_LENGTH;
+            // As the next leg unloads, its constraint is smoothly reduced rather than treated
+            // as equally loaded with the two legs that will carry the swing.
+            float strideLocalZ = relativeStrideOffset(
+                    stanceStrideOffset(progress[i]), footStrideBaseline[i]);
             Vec3 offset = rotatedFootOffset(i, strideLocalZ);
-            sumX += footAnchors[i].x - offset.x;
-            sumY += footAnchors[i].y;
-            sumZ += footAnchors[i].z - offset.z;
+            double weight = Mth.clamp(weights[i], 0.18F, 1.0F);
+            sumX += (footAnchors[i].x - offset.x) * weight;
+            sumY += footAnchors[i].y * weight;
+            sumZ += (footAnchors[i].z - offset.z) * weight;
+            totalWeight += weight;
+            if (firstContact == null) {
+                firstContact = footAnchors[i];
+            } else if (secondContact == null) {
+                secondContact = footAnchors[i];
+            }
             count++;
         }
 
-        if (count == 0) {
+        // Two planted legs are the minimum support set for the cinematic tripod balance.
+        // If either foot is missing, freeze rather than sliding on an unverified base.
+        if (count < 2 || totalWeight <= 0.001D) {
             return null;
         }
-        return new Vec3(sumX / count, sumY / count, sumZ / count);
+
+        double bodyX = sumX / totalWeight;
+        double bodyY = sumY / totalWeight;
+        double bodyZ = sumZ / totalWeight;
+
+        // During single-leg swing, the physical support polygon collapses to the segment
+        // between the two loaded feet. Bias the chassis toward the nearest point on that line,
+        // keeping a little compliance from the exact planted-foot kinematic solution.
+        if (count == 2 && firstContact != null && secondContact != null) {
+            double lineX = secondContact.x - firstContact.x;
+            double lineZ = secondContact.z - firstContact.z;
+            double lineLengthSqr = lineX * lineX + lineZ * lineZ;
+            if (lineLengthSqr > 0.0001D) {
+                double projection = Mth.clamp(
+                        ((bodyX - firstContact.x) * lineX + (bodyZ - firstContact.z) * lineZ)
+                                / lineLengthSqr, 0.0D, 1.0D);
+                double stableX = firstContact.x + lineX * projection;
+                double stableZ = firstContact.z + lineZ * projection;
+                bodyX = Mth.lerp(0.18D, bodyX, stableX);
+                bodyZ = Mth.lerp(0.18D, bodyZ, stableZ);
+            }
+        }
+        return new Vec3(bodyX, bodyY, bodyZ);
+    }
+
+    static float stanceStrideOffset(float stanceProgress) {
+        return -STRIDE_LENGTH * 0.5F
+                + Mth.clamp(stanceProgress, 0.0F, 1.0F) * STRIDE_LENGTH;
+    }
+
+    static float relativeStrideOffset(float rawStride, float anchorBaseline) {
+        return rawStride - anchorBaseline;
+    }
+
+    /**
+     * Distance the chassis advances during the complete airborne interval.
+     * strideSpeedPerTick * swingTicks simplifies to L * (1 - stance) / stance.
+     * It is independent of each leg's staggered phase at entity spawn.
+     */
+    public static double landingAdvanceDistance() {
+        return STRIDE_LENGTH * (1.0F - STANCE_FRACTION) / STANCE_FRACTION;
     }
 
     private Vec3 rotatedFootOffset(int index, float strideLocalZ) {
-        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        return rotatedFootOffset(index, strideLocalZ, entity.getYRot());
+    }
+
+    private Vec3 rotatedFootOffset(int index, float strideLocalZ, float yawDegrees) {
+        float renderYaw = (180.0F - yawDegrees) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(renderYaw);
         float sin = Mth.sin(renderYaw);
-        float localZ = FOOT_Z[index] + strideLocalZ;
+        float localZ = TripodScale.footOffsetZ(index) + strideLocalZ;
         return new Vec3(
-                cos * FOOT_X[index] + sin * localZ,
+                cos * TripodScale.footOffsetX(index) + sin * localZ,
                 0.0D,
-                -sin * FOOT_X[index] + cos * localZ
+                -sin * TripodScale.footOffsetX(index) + cos * localZ
         );
+    }
+
+    /**
+     * When a player is close enough for a real foot strike, bias the next swinging leg toward
+     * the player's predicted ground position. The prediction is deliberately short and the
+     * final point still has to resolve to a loaded collision surface.
+     */
+    private Vec3 findPlayerStompLanding(Vec3 supportBody) {
+        Player target = entity.level().getNearestPlayer(entity, TripodScale.STOMP_TARGET_SEARCH_RANGE);
+        if (target == null || !target.isAlive() || target.isSpectator()) {
+            return null;
+        }
+
+        // Keep the player-directed stomp inside the long articulated leg's practical reach.
+        final double maximumStrikeReach = TripodScale.MAX_STOMP_REACH;
+        double dx = target.getX() - supportBody.x;
+        double dz = target.getZ() - supportBody.z;
+        double targetDistance = Math.sqrt(dx * dx + dz * dz);
+        if (targetDistance < 0.75D || targetDistance > maximumStrikeReach) {
+            return null;
+        }
+
+        Vec3 horizontalMotion = new Vec3(
+                target.getDeltaMovement().x, 0.0D, target.getDeltaMovement().z);
+        double leadDistance = horizontalMotion.length();
+        if (leadDistance > 0.0001D) {
+            horizontalMotion = horizontalMotion.scale(Math.min(3.0D, 1.25D / leadDistance));
+        }
+        Vec3 predicted = target.position().add(horizontalMotion);
+
+        double predictedDx = predicted.x - supportBody.x;
+        double predictedDz = predicted.z - supportBody.z;
+        double predictedDistance = Math.sqrt(predictedDx * predictedDx + predictedDz * predictedDz);
+        if (predictedDistance > maximumStrikeReach) {
+            double correction = maximumStrikeReach / predictedDistance;
+            predicted = supportBody.add(predictedDx * correction, 0.0D, predictedDz * correction);
+        }
+
+        return sampleLandingSurface(predicted.x, predicted.z, target.getY());
     }
 
     private Vec3 sampleLandingSurface(double x, double z, double preferredY) {
@@ -353,7 +969,8 @@ public final class TripodSurfaceWalker {
                         }
 
                         double surfaceY = by + bounds.maxY;
-                        if (surfaceY - preferredY > 7.5D || preferredY - surfaceY > 6.0D) {
+                        if (surfaceY - preferredY > TripodScale.SERVER_LANDING_MAX_UP
+                                || preferredY - surfaceY > TripodScale.SERVER_LANDING_MAX_DOWN) {
                             continue;
                         }
                         double surfaceX = pos.getX() + Mth.clamp(x - pos.getX(), bounds.minX, bounds.maxX);
@@ -361,7 +978,7 @@ public final class TripodSurfaceWalker {
                         double offX = surfaceX - x;
                         double offZ = surfaceZ - z;
                         double horizontalSqr = offX * offX + offZ * offZ;
-                        if (horizontalSqr > 1.05D) {
+                        if (horizontalSqr > TripodScale.SERVER_LANDING_SEARCH_RADIUS_SQR) {
                             continue;
                         }
 
@@ -396,8 +1013,8 @@ public final class TripodSurfaceWalker {
         List<SurfaceNode> sampled = routeSurfaceCache.get(column);
         if (sampled == null) {
             sampled = new ArrayList<>();
-            int firstY = Math.max(level.getMinBuildHeight(), yBucket * 4 - 9);
-            int lastY = Math.min(level.getMaxBuildHeight() - 1, yBucket * 4 + 13);
+            int firstY = Math.max(level.getMinBuildHeight(), yBucket * 4 - 12);
+            int lastY = Math.min(level.getMaxBuildHeight() - 1, yBucket * 4 + 17);
 
             for (int by = firstY; by <= lastY; by++) {
                 BlockPos pos = new BlockPos(x, by, z);
@@ -427,7 +1044,7 @@ public final class TripodSurfaceWalker {
 
         List<SurfaceNode> result = new ArrayList<>();
         for (SurfaceNode node : sampled) {
-            if (Math.abs(node.y() - referenceY) <= 8.5D) {
+            if (Math.abs(node.y() - referenceY) <= 10.5D) {
                 result.add(node);
             }
         }
@@ -435,10 +1052,12 @@ public final class TripodSurfaceWalker {
     }
 
     private boolean bodyClearAt(double x, double y, double z) {
-        // The visible machine is enormous, but its physical core is a compact service chassis.
+        // Keep the central service chassis clear while scaling it with the outer rig.
         // Leaves are intentionally non-blocking so the legs can move through a canopy.
-        AABB body = new AABB(x - 0.92D, y + 0.04D, z - 0.92D,
-                x + 0.92D, y + 3.25D, z + 0.92D);
+        AABB body = new AABB(x - TripodScale.BODY_CLEAR_HALF_WIDTH, y + 0.05D,
+                z - TripodScale.BODY_CLEAR_HALF_WIDTH,
+                x + TripodScale.BODY_CLEAR_HALF_WIDTH, y + TripodScale.BODY_CLEAR_HEIGHT,
+                z + TripodScale.BODY_CLEAR_HALF_WIDTH);
         int minX = Mth.floor(body.minX);
         int minY = Mth.floor(body.minY);
         int minZ = Mth.floor(body.minZ);
