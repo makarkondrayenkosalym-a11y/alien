@@ -1,6 +1,13 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.3.1
+**Version:** 3.3.2
+
+
+## 3.3.2 — Keep every articulated leg solved when client contact data is missing
+- Removed the fallback that reset an unsupported or temporarily unsampled limb to the raw Blockbench rest pose. That path could leave one of the long legs visibly horizontal while the other two were articulated.
+- When no confirmed server anchor or local collision sample is available, the client now solves the limb toward its projected ground position under the current chassis. This is strictly visual fallback: it is not synchronized, is not treated as a planted support and cannot move the server chassis.
+- During a degenerate IK frame, preserve the procedural pose calculated for that frame and clear only the solver's continuity history, rather than snapping all joints back to their neutral source rotations.
+- Added tests for fallback selection and for preserving priority of confirmed server anchors, swing starts and sampled surfaces.
 
 ## 3.3.1 — Correct the real feet, lower struts and third-leg touchdown
 - Recomputed all three distal sole centres from the nested cube and leg-group rotations in exxxe.bbmodel. Server anchors and client IK now share one source of truth.
