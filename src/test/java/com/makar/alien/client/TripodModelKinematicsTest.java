@@ -1,5 +1,6 @@
 package com.makar.alien.client;
 
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,33 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TripodModelKinematicsTest {
+
+    @Test
+    void missingClientContactUsesProjectedGroundInsteadOfAuthoredRestPose() {
+        Vec3 projectedGround = new Vec3(12.5D, 64.0D, -8.25D);
+
+        Vec3 chosen = TripodModel.selectInitialVisualFootAnchor(
+                false, null, null, null, projectedGround);
+
+        assertEquals(projectedGround.x, chosen.x, 0.0D);
+        assertEquals(projectedGround.y, chosen.y, 0.0D);
+        assertEquals(projectedGround.z, chosen.z, 0.0D);
+    }
+
+    @Test
+    void confirmedServerAnchorAndSwingStartKeepPriorityOverVisualFallback() {
+        Vec3 serverAnchor = new Vec3(1.0D, 64.0D, 2.0D);
+        Vec3 swingStart = new Vec3(3.0D, 65.0D, 4.0D);
+        Vec3 sampledSurface = new Vec3(5.0D, 66.0D, 6.0D);
+        Vec3 projectedGround = new Vec3(7.0D, 67.0D, 8.0D);
+
+        assertEquals(serverAnchor, TripodModel.selectInitialVisualFootAnchor(
+                false, serverAnchor, swingStart, sampledSurface, projectedGround));
+        assertEquals(swingStart, TripodModel.selectInitialVisualFootAnchor(
+                true, serverAnchor, swingStart, sampledSurface, projectedGround));
+        assertEquals(sampledSurface, TripodModel.selectInitialVisualFootAnchor(
+                false, null, null, sampledSurface, projectedGround));
+    }
 
     @Test
     void ankleCorrectionIsNeutralForTheAuthoredRestPose() {
