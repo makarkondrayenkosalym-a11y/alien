@@ -63,6 +63,7 @@ public final class TripodSurfaceWalker {
     public static boolean isLegActive(int index) {
         return index >= 0 && index < LEG_COUNT;
     }
+    public static final int SWING_COLLISION_SAMPLES = 15;
     private static final double MAX_STEP_UP = 2.25D;
     private static final double MAX_STEP_DOWN = 3.375D;
     private static final int MAX_SEARCH_NODES = 2000;
@@ -703,8 +704,8 @@ public final class TripodSurfaceWalker {
 
     private boolean isSwingPathClear(int legIndex, Vec3 start, Vec3 target) {
         // A longer stride and higher lift need a denser swept-volume path test.
-        for (int sample = 1; sample <= 11; sample++) {
-            float t = sample / 12.0F;
+        for (int sample = 1; sample <= SWING_COLLISION_SAMPLES; sample++) {
+            float t = sample / (float) (SWING_COLLISION_SAMPLES + 1);
             float reach = swingReach(t);
             Vec3 centre = start.lerp(target, reach)
                     .add(swingSideOffset(legIndex, t, swingYaw[legIndex]))

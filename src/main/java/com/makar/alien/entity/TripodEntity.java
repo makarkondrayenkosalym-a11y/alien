@@ -2,9 +2,11 @@ package com.makar.alien.entity;
 
 import com.makar.alien.AlienMod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -429,6 +431,10 @@ public final class TripodEntity extends IronGolem {
             crushFragileGrowth(pos);
             sendFootfallShockwave(footContact);
             this.playStepSound(pos, support);
+            // Deep low-pitched impact under the ordinary block step sells the mass of
+            // the 80-block machine without replacing the material-specific surface sound.
+            this.playSound(SoundEvents.ANVIL_LAND, 1.55F, 0.46F);
+            this.playSound(SoundEvents.GENERIC_EXPLODE, 1.10F, 0.52F);
         }
     }
 
@@ -468,10 +474,20 @@ public final class TripodEntity extends IronGolem {
         Vec3 impactCenter = footContact.add(0.0D, 0.20D, 0.0D);
         // Broadcast a broad ground-hugging dust burst as the giant foot transfers its load.
         if (this.level() instanceof ServerLevel serverLevel) {
+            // Wide ground-hugging dust sheet, followed by turbulent dust and fragments
+            // from the actual supporting block. It is emitted only after a real foot plant.
             serverLevel.sendParticles(ParticleTypes.CLOUD, impactCenter.x, impactCenter.y + 0.10D,
-                    impactCenter.z, 96, 4.6D, 0.16D, 4.6D, 0.052D);
-            serverLevel.sendParticles(ParticleTypes.POOF, impactCenter.x, impactCenter.y + 0.12D,
-                    impactCenter.z, 42, 2.05D, 0.26D, 2.05D, 0.028D);
+                    impactCenter.z, 176, 7.0D, 0.18D, 7.0D, 0.078D);
+            serverLevel.sendParticles(ParticleTypes.POOF, impactCenter.x, impactCenter.y + 0.14D,
+                    impactCenter.z, 72, 3.35D, 0.30D, 3.35D, 0.050D);
+            if (!this.level().getBlockState(BlockPos.containing(
+                    footContact.x, footContact.y - 0.02D, footContact.z)).isAir()) {
+                serverLevel.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK,
+                                this.level().getBlockState(BlockPos.containing(
+                                        footContact.x, footContact.y - 0.02D, footContact.z))),
+                        impactCenter.x, impactCenter.y + 0.08D, impactCenter.z,
+                        58, 3.25D, 0.20D, 3.25D, 0.12D);
+            }
         }
         final double impactRadius = TripodScale.SHOCKWAVE_RADIUS;
         final double impactHeight = TripodScale.SHOCKWAVE_HEIGHT;

@@ -52,13 +52,19 @@ class TripodGaitControllerTest {
 
     @Test
     void cinematicStrideHasLongReachAndAHighLift() {
-        assertEquals(24.0F, TripodGaitController.STRIDE_LENGTH, 0.001F);
-        assertEquals(10.5F, TripodGaitController.STEP_LIFT, 0.001F);
-        assertEquals(0.72F, TripodGaitController.STANCE_FRACTION, 0.001F);
-        assertEquals(190.0F, TripodGaitController.GAIT_PERIOD_TICKS, 0.001F);
-        assertTrue(TripodGaitController.MAX_LANDING_FRACTION >= 0.90F);
+        assertEquals(28.0F, TripodGaitController.STRIDE_LENGTH, 0.001F);
+        assertEquals(13.5F, TripodGaitController.STEP_LIFT, 0.001F);
+        assertEquals(0.74F, TripodGaitController.STANCE_FRACTION, 0.001F);
+        assertEquals(220.0F, TripodGaitController.GAIT_PERIOD_TICKS, 0.001F);
+        assertEquals(0.94F, TripodGaitController.MAX_LANDING_FRACTION, 0.001F);
         assertTrue(TripodGaitController.swingLiftFactor(0.52F) > 0.99F,
                 "The foot must stay high through most of its forward reach");
+        assertTrue(TripodGaitController.swingSideOffset(0, 0.5F, 0.0F).length() > 4.0D);
+    }
+
+    @Test
+    void groundedSweepUsesEnoughSamplesForTheLongCinematicArc() {
+        assertEquals(15, TripodSurfaceWalker.SWING_COLLISION_SAMPLES);
     }
 
     @Test

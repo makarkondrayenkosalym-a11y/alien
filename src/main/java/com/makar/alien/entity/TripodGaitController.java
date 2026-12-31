@@ -12,16 +12,16 @@ import net.minecraft.util.Mth;
  */
 public final class TripodGaitController {
     public static final int LEG_COUNT = 3;
-    public static final float STANCE_FRACTION = 0.72F;
-    public static final float STRIDE_LENGTH = 24.0F;
-    public static final float STEP_LIFT = 10.5F;
-    public static final float GAIT_PERIOD_TICKS = 190.0F;
+    public static final float STANCE_FRACTION = 0.74F;
+    public static final float STRIDE_LENGTH = 28.0F;
+    public static final float STEP_LIFT = 13.5F;
+    public static final float GAIT_PERIOD_TICKS = 220.0F;
     public static final float GAIT_RATE = Mth.TWO_PI / GAIT_PERIOD_TICKS;
-    public static final float MAX_LANDING_FRACTION = 0.92F;
+    public static final float MAX_LANDING_FRACTION = 0.94F;
     public static final float MIN_RATE_MULTIPLIER = 0.34F;
     public static final float MAX_RATE_MULTIPLIER = 1.18F;
 
-    public static final float SWING_SIDE_REACH = 3.5F;
+    public static final float SWING_SIDE_REACH = 4.2F;
     private static final float[] PHASE_OFFSETS = {
             0.0F, Mth.TWO_PI / 3.0F, Mth.TWO_PI * 2.0F / 3.0F
     };
@@ -132,9 +132,9 @@ public final class TripodGaitController {
 
         float swing = Mth.clamp((legPhase - stanceEnd) / SWING_SPAN, 0.0F, 1.0F);
         Stage stage;
-        if (swing < 0.28F) {
+        if (swing < 0.30F) {
             stage = Stage.LIFT;
-        } else if (swing < 0.70F) {
+        } else if (swing < 0.68F) {
             stage = Stage.REACH;
         } else if (swing < 0.94F) {
             stage = Stage.PLANT;
@@ -164,15 +164,15 @@ public final class TripodGaitController {
      */
     public static float swingLiftFactor(float progress) {
         float p = Mth.clamp(progress, 0.0F, 1.0F);
-        if (p <= 0.34F) {
-            return quinticEase(p / 0.34F);
+        if (p <= 0.30F) {
+            return quinticEase(p / 0.30F);
         }
-        if (p <= 0.68F) {
+        if (p <= 0.66F) {
             return 1.0F;
         }
-        // Keep the foot high through the reach, then lower it with a deliberately
-        // longer deceleration phase before the massive sole accepts the load.
-        return quinticEase((1.0F - p) / 0.32F);
+        // Hold the 13.5-block lift through the forward throw, then lower the giant
+        // sole through a long braking arc before the chassis accepts the load.
+        return quinticEase((1.0F - p) / 0.34F);
     }
 
     public static net.minecraft.world.phys.Vec3 swingSideOffset(int legIndex,
