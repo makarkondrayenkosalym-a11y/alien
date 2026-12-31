@@ -12,14 +12,16 @@ import net.minecraft.util.Mth;
  */
 public final class TripodGaitController {
     public static final int LEG_COUNT = 3;
-    public static final float STANCE_FRACTION = 0.70F;
-    public static final float STRIDE_LENGTH = 18.0F;
-    public static final float STEP_LIFT = 6.0F;
-    public static final float GAIT_RATE = Mth.TWO_PI / 160.0F;
+    public static final float STANCE_FRACTION = 0.72F;
+    public static final float STRIDE_LENGTH = 24.0F;
+    public static final float STEP_LIFT = 10.5F;
+    public static final float GAIT_PERIOD_TICKS = 190.0F;
+    public static final float GAIT_RATE = Mth.TWO_PI / GAIT_PERIOD_TICKS;
+    public static final float MAX_LANDING_FRACTION = 0.92F;
     public static final float MIN_RATE_MULTIPLIER = 0.34F;
     public static final float MAX_RATE_MULTIPLIER = 1.18F;
 
-    private static final float SWING_SIDE_REACH = 2.3F;
+    public static final float SWING_SIDE_REACH = 3.5F;
     private static final float[] PHASE_OFFSETS = {
             0.0F, Mth.TWO_PI / 3.0F, Mth.TWO_PI * 2.0F / 3.0F
     };
@@ -130,11 +132,11 @@ public final class TripodGaitController {
 
         float swing = Mth.clamp((legPhase - stanceEnd) / SWING_SPAN, 0.0F, 1.0F);
         Stage stage;
-        if (swing < 0.22F) {
+        if (swing < 0.28F) {
             stage = Stage.LIFT;
         } else if (swing < 0.70F) {
             stage = Stage.REACH;
-        } else if (swing < 0.92F) {
+        } else if (swing < 0.94F) {
             stage = Stage.PLANT;
         } else {
             stage = Stage.LOAD;
@@ -143,8 +145,17 @@ public final class TripodGaitController {
         return new LegSample(stage, true, 1.0F, swing, stride, 0.0F);
     }
 
+    /**
+     * A heavy leg first gathers a short distance under the chassis, then drives forward.
+     * The small negative lead-in makes the step read as a deliberate weight-loaded action
+     * instead of a foot sliding immediately along a straight rail.
+     */
     public static float swingReach(float progress) {
-        return quinticEase(progress);
+        float p = Mth.clamp(progress, 0.0F, 1.0F);
+        if (p <= 0.20F) {
+            return -0.06F * quinticEase(p / 0.20F);
+        }
+        return -0.06F + 1.06F * quinticEase((p - 0.20F) / 0.80F);
     }
 
     /**
@@ -153,13 +164,15 @@ public final class TripodGaitController {
      */
     public static float swingLiftFactor(float progress) {
         float p = Mth.clamp(progress, 0.0F, 1.0F);
-        if (p <= 0.38F) {
-            return quinticEase(p / 0.38F);
+        if (p <= 0.34F) {
+            return quinticEase(p / 0.34F);
         }
-        if (p <= 0.72F) {
+        if (p <= 0.68F) {
             return 1.0F;
         }
-        return quinticEase((1.0F - p) / 0.28F);
+        // Keep the foot high through the reach, then lower it with a deliberately
+        // longer deceleration phase before the massive sole accepts the load.
+        return quinticEase((1.0F - p) / 0.32F);
     }
 
     public static net.minecraft.world.phys.Vec3 swingSideOffset(int legIndex,

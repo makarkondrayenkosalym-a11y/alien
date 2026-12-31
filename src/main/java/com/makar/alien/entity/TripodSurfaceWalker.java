@@ -671,7 +671,7 @@ public final class TripodSurfaceWalker {
         Vec3 baseOffset = rotatedFootOffset(legIndex, 0.0F);
         float yaw = swingYaw[legIndex] * Mth.DEG_TO_RAD;
         Vec3 forward = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
-        double[] reachFractions = {1.0D, 0.84D, 0.68D, 0.52D, 0.38D};
+        double[] reachFractions = {1.0D, 0.94D, 0.88D, 0.82D, 0.76D, 0.70D, 0.64D, 0.58D};
 
         for (double fraction : reachFractions) {
             Vec3 proposed = supportBody.add(baseOffset)
@@ -680,7 +680,8 @@ public final class TripodSurfaceWalker {
             if (surface == null) {
                 continue;
             }
-            if (start.distanceToSqr(surface) > STRIDE_LENGTH * STRIDE_LENGTH * 0.78D * 0.78D) {
+            double maximumLandingDistance = STRIDE_LENGTH * TripodGaitController.MAX_LANDING_FRACTION;
+            if (start.distanceToSqr(surface) > maximumLandingDistance * maximumLandingDistance) {
                 continue;
             }
             if (isSwingPathClear(legIndex, start, surface)) {
@@ -692,7 +693,8 @@ public final class TripodSurfaceWalker {
         // leg cycle and pass the same swept-volume test as an ordinary landing.
         Vec3 stomp = findPlayerStompLanding(supportBody);
         if (stomp != null
-                && start.distanceToSqr(stomp) <= STRIDE_LENGTH * STRIDE_LENGTH * 0.78D * 0.78D
+                && start.distanceToSqr(stomp) <= Math.pow(
+                        STRIDE_LENGTH * TripodGaitController.MAX_LANDING_FRACTION, 2.0D)
                 && isSwingPathClear(legIndex, start, stomp)) {
             return stomp;
         }
@@ -700,16 +702,16 @@ public final class TripodSurfaceWalker {
     }
 
     private boolean isSwingPathClear(int legIndex, Vec3 start, Vec3 target) {
-        for (int sample = 1; sample <= 7; sample++) {
-            float t = sample / 8.0F;
+        // A longer stride and higher lift need a denser swept-volume path test.
+        for (int sample = 1; sample <= 11; sample++) {
+            float t = sample / 12.0F;
             float reach = swingReach(t);
             Vec3 centre = start.lerp(target, reach)
                     .add(swingSideOffset(legIndex, t, swingYaw[legIndex]))
                     .add(0.0D, STEP_LIFT * swingLiftFactor(t), 0.0D);
-            // The authored lower toe strut is about 29 blocks long. Checking only a
-            // small ankle/sole cube allowed that long beam to sweep through walls and trunks.
-            // Test the slender full strut corridor plus the wider foot pad; leaves remain
-            // pass-through foliage, but solid collision shapes must stay clear.
+            // The authored lower toe strut is almost 30 blocks long. Check its entire
+            // swept corridor at denser intervals now that the foot makes a much wider arc.
+            // Leaves remain pass-through foliage, but solid collision shapes must stay clear.
             AABB toeStrutVolume = new AABB(
                     centre.x - 0.58D, centre.y + 0.02D, centre.z - 0.58D,
                     centre.x + 0.58D, centre.y + 29.8D, centre.z + 0.58D);

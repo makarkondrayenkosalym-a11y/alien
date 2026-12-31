@@ -51,6 +51,26 @@ class TripodGaitControllerTest {
     }
 
     @Test
+    void cinematicStrideHasLongReachAndAHighLift() {
+        assertEquals(24.0F, TripodGaitController.STRIDE_LENGTH, 0.001F);
+        assertEquals(10.5F, TripodGaitController.STEP_LIFT, 0.001F);
+        assertEquals(0.72F, TripodGaitController.STANCE_FRACTION, 0.001F);
+        assertEquals(190.0F, TripodGaitController.GAIT_PERIOD_TICKS, 0.001F);
+        assertTrue(TripodGaitController.MAX_LANDING_FRACTION >= 0.90F);
+        assertTrue(TripodGaitController.swingLiftFactor(0.52F) > 0.99F,
+                "The foot must stay high through most of its forward reach");
+    }
+
+    @Test
+    void swingGathersBeforeDrivingIntoItsLongForwardReach() {
+        assertTrue(TripodGaitController.swingReach(0.20F) < 0.0F,
+                "The heavy foot should gather briefly before its forward throw");
+        assertTrue(TripodGaitController.swingReach(0.70F) > 0.5F,
+                "Most of the forward reach should happen after the gathering phase");
+        assertEquals(1.0F, TripodGaitController.swingReach(1.0F), 0.00001F);
+    }
+
+    @Test
     void blockedChassisHoldsTheGaitPhaseUntilMovementCanResume() {
         TripodGaitController gait = new TripodGaitController();
         gait.setAdvanceAllowed(false);
@@ -69,7 +89,7 @@ class TripodGaitControllerTest {
     void strideSpeedMatchesThePlantedDuration() {
         TripodGaitController gait = new TripodGaitController();
         double expected = TripodGaitController.STRIDE_LENGTH
-                / (160.0D * TripodGaitController.STANCE_FRACTION);
+                / (TripodGaitController.GAIT_PERIOD_TICKS * TripodGaitController.STANCE_FRACTION);
         assertEquals(expected, gait.strideSpeedPerTick(), 0.000001D);
     }
     @Test

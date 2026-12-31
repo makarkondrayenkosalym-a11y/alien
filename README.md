@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.2.7
+**Version:** 3.2.8
+
+## 3.2.8 — Cinematic heavy strides and massive foot plants
+- Increased the stride sweep to 24 blocks and the lifted sole arc to 10.5 blocks, with a slower 190-tick gait and 72% loaded stance.
+- Added a short under-body gather before the leg throws forward, then extended the high hold and slowed the final touchdown.
+- Expanded valid landing reach to 92% of stride and increased the swept-volume samples from 7 to 11 so the larger arc is still checked against real collision shapes.
+- Increased chassis compression, countershift and delayed rebound on each heavy footfall.
 
 ## 3.2.7 — Calibrate the root from all three ground contacts
 - Replaced the stale ROOT_Y value that was scaled with MODEL_SCALE/9 while the model geometry used MODEL_SCALE.
@@ -143,4 +149,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.7\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.8\`.

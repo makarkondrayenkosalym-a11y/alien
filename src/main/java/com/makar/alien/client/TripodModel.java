@@ -1913,18 +1913,18 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         // A larger vertical load transfer makes the tower settle over its planted legs.
         assembly.y = ROOT_Y + idle * 0.07F * MOTION_SCALE
                  + liftBob * Mth.lerp(fastBlend, 0.90F, 1.05F) * MOTION_SCALE * walk
-                 + landingRebound * 0.90F * MOTION_SCALE * walk
-                - footfallImpact * Mth.lerp(fastBlend, 5.00F, 5.80F) * MOTION_SCALE * walk
-                - takeoffLoad * 1.40F * MOTION_SCALE * walk
+                 + landingRebound * 4.20F * MOTION_SCALE * walk
+                - footfallImpact * Mth.lerp(fastBlend, 8.20F, 9.50F) * MOTION_SCALE * walk
+                - takeoffLoad * 2.40F * MOTION_SCALE * walk
                 - Mth.clamp(meanSupportHeight, -0.5F, 2.0F) * 0.40F * MOTION_SCALE;
         // A planted leg punches the chassis backward; the delayed rebound catches up
         // after the impact while the next leg is already preparing to lift.
         float supportPitchShift = Mth.clamp(supportForeAftOffset * 0.12F, -0.55F, 0.55F);
-        assembly.z = (strideRock * 0.72F + supportPitchShift - footfallImpact * 1.20F
-                + takeoffLoad * 0.45F - landingRebound * 0.18F) * MOTION_SCALE * walk;
+        assembly.z = (strideRock * 0.88F + supportPitchShift - footfallImpact * 2.05F
+                + takeoffLoad * 0.70F - landingRebound * 0.48F) * MOTION_SCALE * walk;
         assembly.xRot = strideRock * Mth.lerp(fastBlend, 0.035F, 0.045F) * walk
-                + takeoffLoad * 0.010F * walk - footfallImpact * 0.014F * walk
-                + landingRebound * 0.003F * walk
+                + takeoffLoad * 0.015F * walk - footfallImpact * 0.026F * walk
+                + landingRebound * 0.008F * walk
                 + Mth.clamp(-supportLeanZ * 0.003F, -0.012F, 0.012F) * walk
                 + Mth.clamp(terrainSlopeZ * 0.050F, -0.025F, 0.025F)
                 + (slowSway * 0.004F) * (1.0F - walk)
