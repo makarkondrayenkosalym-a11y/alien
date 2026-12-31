@@ -1,6 +1,12 @@
 # Alien Tripod Stalker — Forge 1.20.1
 
-**Version:** 3.2.9
+**Version:** 3.3.0
+
+## 3.3.0 — Keep all three legs in a true neutral ground stance
+- Fixed idle-foot initialization that applied three different walking-phase offsets to a stationary model; one leg could start more than 11 blocks away from its authored sole point and be pulled into a horizontal pose before the tripod moved.
+- All three initial foot anchors now sample their actual neutral Blockbench sole positions. Each anchor stores its own gait-coordinate baseline, so support compensation starts at zero for every leg rather than inheriting the global staggered phase.
+- New swing landings are calculated relative to the leg's baseline and rebase at the start of the next stance. Client-side contact probes use neutral sole coordinates whenever the entity is stopped.
+- Added regression tests for all three staggered startup phases, zero-extension touchdown and the complete support-stride range.
 
 ## 3.2.9 — Monumental stride, deep weight transfer and ground impact
 - Increased the walking stride to 28 blocks, toe lift to 13.5 blocks and cycle period to 220 ticks, with 74% of the cycle spent on loaded support.
@@ -156,4 +162,4 @@
 - To suppress blood, set the head, body and all three active legs to \`Metal\` in Visceral's \`K → Mobs and weapons\` screen. On old profiles, also turn off \`Limb loss\` and \`Dismemberment\` if previously enabled.
 
 ## Build
-GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.2.9\`.
+GitHub Actions runs \`gradle --no-daemon build\` on Java 17 and uploads \`Alien-Hexapod-3.3.0\`.

@@ -38,8 +38,6 @@ public final class TripodSurfaceWalker {
             2.352622F * TripodScale.MODEL_PIXEL_TO_BLOCK,
             -6.377269F * TripodScale.MODEL_PIXEL_TO_BLOCK
     };
-    private static final float[] PHASE = {0.0F, Mth.TWO_PI / 3.0F, Mth.TWO_PI * 2.0F / 3.0F};
-
     // Public aliases preserve the model API; timing and phase ownership live in TripodGaitController.
     public static final float STANCE_FRACTION = TripodGaitController.STANCE_FRACTION;
     public static final float STRIDE_LENGTH = TripodGaitController.STRIDE_LENGTH;
@@ -75,6 +73,8 @@ public final class TripodSurfaceWalker {
     private final TripodTurnController turn = new TripodTurnController();
     private final Map<SurfaceColumn, List<SurfaceNode>> routeSurfaceCache = new HashMap<>();
     private final Vec3[] footAnchors = new Vec3[LEG_COUNT];
+    // Raw gait coordinate at which each planted anchor was acquired.
+    private final float[] footStrideBaseline = new float[LEG_COUNT];
     private final Vec3[] swingStarts = new Vec3[LEG_COUNT];
     private final Vec3[] swingTargets = new Vec3[LEG_COUNT];
     private final boolean[] footAnchorValid = new boolean[LEG_COUNT];
@@ -512,11 +512,9 @@ public final class TripodSurfaceWalker {
                 entity.clearWalkerFootAnchor(i);
                 continue;
             }
-            float phase = PHASE[i] % Mth.TWO_PI;
-            float stanceEnd = Mth.TWO_PI * STANCE_FRACTION;
-            float stanceProgress = phase < stanceEnd ? phase / stanceEnd : 0.5F;
-            float strideLocalZ = -STRIDE_LENGTH * 0.5F + stanceProgress * STRIDE_LENGTH;
-            Vec3 offset = rotatedFootOffset(i, strideLocalZ);
+            // Static stance uses the real authored sole position, not a phase-dependent stride.
+            footStrideBaseline[i] = gait.sample(i).strideOffset;
+            Vec3 offset = rotatedFootOffset(i, 0.0F);
             double x = baseX + offset.x;
             double z = baseZ + offset.z;
             footAnchors[i] = sampleLandingSurface(x, z, baseY);
@@ -566,6 +564,7 @@ public final class TripodSurfaceWalker {
                 if (swingTargetValid[i] && swingTargets[i] != null) {
                     footAnchors[i] = swingTargets[i];
                     footAnchorValid[i] = true;
+                    footStrideBaseline[i] = -STRIDE_LENGTH * 0.5F;
                     entity.setWalkerFootAnchor(i, footAnchors[i]);
                     entity.onFootPlant(footAnchors[i]);
                 } else if (swingStartValid[i] && swingStarts[i] != null) {
@@ -611,8 +610,8 @@ public final class TripodSurfaceWalker {
             // Retry takeoff contact and landing clearance at bounded intervals.
             if (nowSwinging[i] && !swingTargetValid[i] && swingProbeCooldown[i] <= 0) {
                 if (swingStarts[i] == null) {
-                    Vec3 expected = entity.position().add(
-                            rotatedFootOffset(i, STRIDE_LENGTH * 0.5F));
+                    Vec3 expected = entity.position().add(rotatedFootOffset(
+                            i, relativeStrideOffset(STRIDE_LENGTH * 0.5F, footStrideBaseline[i])));
                     Vec3 reacquired = sampleLandingSurface(expected.x, expected.z, preferredLandingY);
                     if (reacquired != null) {
                         swingStarts[i] = reacquired;
@@ -669,14 +668,15 @@ public final class TripodSurfaceWalker {
         if (start == null) {
             return null;
         }
-        Vec3 baseOffset = rotatedFootOffset(legIndex, 0.0F);
-        float yaw = swingYaw[legIndex] * Mth.DEG_TO_RAD;
-        Vec3 forward = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
+        float landingStride = landingStrideOffset(footStrideBaseline[legIndex]);
+        Vec3 baseOffset = rotatedFootOffset(legIndex, 0.0F, swingYaw[legIndex]);
+        Vec3 fullStrideOffset = rotatedFootOffset(
+                legIndex, landingStride, swingYaw[legIndex]).subtract(baseOffset);
         double[] reachFractions = {1.0D, 0.94D, 0.88D, 0.82D, 0.76D, 0.70D, 0.64D, 0.58D};
 
         for (double fraction : reachFractions) {
-            Vec3 proposed = supportBody.add(baseOffset)
-                    .add(forward.scale(STRIDE_LENGTH * 0.5D * fraction));
+            // Shorten only the stride component; preserve the real lateral footprint.
+            Vec3 proposed = supportBody.add(baseOffset).add(fullStrideOffset.scale(fraction));
             Vec3 surface = sampleLandingSurface(proposed.x, proposed.z, preferredLandingY);
             if (surface == null) {
                 continue;
@@ -835,7 +835,8 @@ public final class TripodSurfaceWalker {
             // During stance, the foot stays fixed in world space while the hip passes over it.
             // As the next leg unloads, its constraint is smoothly reduced rather than treated
             // as equally loaded with the two legs that will carry the swing.
-            float strideLocalZ = -STRIDE_LENGTH * 0.5F + progress[i] * STRIDE_LENGTH;
+            float strideLocalZ = relativeStrideOffset(
+                    stanceStrideOffset(progress[i]), footStrideBaseline[i]);
             Vec3 offset = rotatedFootOffset(i, strideLocalZ);
             double weight = Mth.clamp(weights[i], 0.18F, 1.0F);
             sumX += (footAnchors[i].x - offset.x) * weight;
@@ -880,8 +881,25 @@ public final class TripodSurfaceWalker {
         return new Vec3(bodyX, bodyY, bodyZ);
     }
 
+    static float stanceStrideOffset(float stanceProgress) {
+        return -STRIDE_LENGTH * 0.5F
+                + Mth.clamp(stanceProgress, 0.0F, 1.0F) * STRIDE_LENGTH;
+    }
+
+    static float relativeStrideOffset(float rawStride, float anchorBaseline) {
+        return rawStride - anchorBaseline;
+    }
+
+    static float landingStrideOffset(float anchorBaseline) {
+        return -STRIDE_LENGTH * 0.5F - anchorBaseline;
+    }
+
     private Vec3 rotatedFootOffset(int index, float strideLocalZ) {
-        float renderYaw = (180.0F - entity.getYRot()) * Mth.DEG_TO_RAD;
+        return rotatedFootOffset(index, strideLocalZ, entity.getYRot());
+    }
+
+    private Vec3 rotatedFootOffset(int index, float strideLocalZ, float yawDegrees) {
+        float renderYaw = (180.0F - yawDegrees) * Mth.DEG_TO_RAD;
         float cos = Mth.cos(renderYaw);
         float sin = Mth.sin(renderYaw);
         float localZ = FOOT_Z[index] + strideLocalZ;

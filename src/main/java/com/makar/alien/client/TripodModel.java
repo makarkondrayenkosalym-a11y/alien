@@ -830,9 +830,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         if (phase < 0.0F) {
             phase += Mth.TWO_PI;
         }
+        boolean idleNeutral = !entity.isWalkerMoving() && !entity.isWalkerSwinging(legIndex);
         float stanceEnd = Mth.TWO_PI * TripodSurfaceWalker.STANCE_FRACTION;
         float strideLocalZ;
-        if (phase < stanceEnd) {
+        if (idleNeutral) {
+            strideLocalZ = 0.0F;
+        } else if (phase < stanceEnd) {
             strideLocalZ = -TripodSurfaceWalker.STRIDE_LENGTH * 0.5F
                     + (phase / stanceEnd) * TripodSurfaceWalker.STRIDE_LENGTH;
         } else {
@@ -1026,10 +1029,14 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
             }
         }
 
+        boolean isSwing = entity.isWalkerSwinging(index);
+        boolean idleNeutral = !entity.isWalkerMoving() && !isSwing;
         double baseWorldX = entityX + cos * FOOT_LOCAL_X[index] + sin * FOOT_LOCAL_Z[index];
         double baseWorldZ = entityZ - sin * FOOT_LOCAL_X[index] + cos * FOOT_LOCAL_Z[index];
         float strideLocalZ;
-        if (step < stanceEnd) {
+        if (idleNeutral) {
+            strideLocalZ = 0.0F;
+        } else if (step < stanceEnd) {
             strideLocalZ = -TripodSurfaceWalker.STRIDE_LENGTH * 0.5F
                     + (step / stanceEnd) * TripodSurfaceWalker.STRIDE_LENGTH;
         } else {
@@ -1040,7 +1047,6 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         double projectedFootX = baseWorldX + sin * strideLocalZ;
         double projectedFootZ = baseWorldZ + cos * strideLocalZ;
 
-        boolean isSwing = entity.isWalkerSwinging(index);
         Vec3 serverAnchor = entity.getWalkerFootAnchor(index);
         if (!cache.anchorInitialized[index]) {
             Vec3 syncedStart = isSwing ? entity.getWalkerSwingStart(index) : null;
