@@ -1047,20 +1047,18 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         Vec3 serverAnchor = entity.getWalkerFootAnchor(index);
         if (!cache.anchorInitialized[index]) {
             Vec3 syncedStart = isSwing ? entity.getWalkerSwingStart(index) : null;
-            Vec3 initial;
-            if (!isSwing && serverAnchor != null) {
-                initial = serverAnchor;
-            } else if (syncedStart != null) {
-                initial = syncedStart;
-            } else if (cache.surfaceValid[index]) {
-                initial = new Vec3(
-                        projectedFootX + cos * cache.localOffsetX[index] + sin * cache.localOffsetZ[index],
-                        entityY + cache.heightDelta[index],
-                        projectedFootZ - sin * cache.localOffsetX[index] + cos * cache.localOffsetZ[index]);
-            } else {
-                restoreBaseLegPose(index, cache);
-                return;
-            }
+            Vec3 sampledSurface = cache.surfaceValid[index]
+                    ? new Vec3(
+                            projectedFootX + cos * cache.localOffsetX[index] + sin * cache.localOffsetZ[index],
+                            entityY + cache.heightDelta[index],
+                            projectedFootZ - sin * cache.localOffsetX[index] + cos * cache.localOffsetZ[index])
+                    : null;
+            // A missing client collision sample must not send this limb back to its authored
+            // horizontal rest pose. Use the projected ground plane for VISUAL IK only; this
+            // fallback is never published to the server and never participates in support physics.
+            Vec3 projectedGround = new Vec3(projectedFootX, entityY, projectedFootZ);
+            Vec3 initial = selectInitialVisualFootAnchor(
+                    isSwing, serverAnchor, syncedStart, sampledSurface, projectedGround);
             cache.footAnchors[index] = initial;
             cache.swingStarts[index] = initial;
             cache.swingTargets[index] = initial;
@@ -1125,6 +1123,13 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         }
 
         Vec3 worldFoot = cache.footAnchors[index];
+        if (!isSwing && serverAnchor == null && !cache.surfaceValid[index]) {
+            // Keep the unverified limb visually articulated under the current chassis.
+            // Unlike a real anchor, this projected point follows body motion and is not support data.
+            worldFoot = new Vec3(projectedFootX, entityY, projectedFootZ);
+        } else if (!isSwing && serverAnchor != null) {
+            worldFoot = serverAnchor;
+        }
         float activeSwingProgress = isSwing ? swingProgress : 0.0F;
         if (isSwing) {
             float reach = TripodSurfaceWalker.swingReach(activeSwingProgress);
@@ -1155,6 +1160,18 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         cache.lastEntityZ = entityZ;
         cache.lastEntityYaw = renderYaw;
         cache.poseInitialized = true;
+    }
+
+    static Vec3 selectInitialVisualFootAnchor(boolean swinging, Vec3 serverAnchor,
+                                                Vec3 syncedStart, Vec3 sampledSurface,
+                                                Vec3 projectedGround) {
+        if (!swinging && serverAnchor != null) {
+            return serverAnchor;
+        }
+        if (syncedStart != null) {
+            return syncedStart;
+        }
+        return sampledSurface != null ? sampledSurface : projectedGround;
     }
 
     /**
@@ -1300,7 +1317,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         float secondLength = secondLink.length();
         float thirdLength = thirdLink.length();
         if (firstLength < 0.01F || secondLength < 0.01F || thirdLength < 0.01F) {
-            restoreBaseLegPose(index, cache);
+            resetLegSolverContinuity(cache, index);
             return;
         }
 
@@ -1314,7 +1331,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 baseHip, baseKnee, baseMid, firstLink, secondLink, thirdLink, hipToSole);
         if (!Float.isFinite(restAnkleToSole.lengthSquared())
                 || restAnkleToSole.lengthSquared() < 1.0E-4F) {
-            restoreBaseLegPose(index, cache);
+            resetLegSolverContinuity(cache, index);
             return;
         }
 
@@ -1334,7 +1351,7 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
                 .transform(new Vector3f(ankleTargetAssembly));
         float distance = ankleTargetLeg.length();
         if (distance < 0.001F || !Float.isFinite(distance)) {
-            restoreBaseLegPose(index, cache);
+            resetLegSolverContinuity(cache, index);
             return;
         }
 
@@ -1624,36 +1641,12 @@ public final class TripodModel extends HierarchicalModel<TripodEntity> {
         return value * value;
     }
 
-    private void restoreBaseLegPose(int index, SurfaceCache cache) {
-        legs[index].xRot = baseLegX[index];
-        legs[index].yRot = baseLegY[index];
-        legs[index].zRot = baseLegZ[index];
-
-        knees[index].xRot = baseKneeX[index];
-        knees[index].yRot = baseKneeRotY[index];
-        knees[index].zRot = baseKneeZ[index];
-        knees[index].x = baseKneePosX[index];
-        knees[index].y = baseKneeY[index];
-        knees[index].z = baseKneePosZ[index];
-
-        midJoints[index].xRot = baseMidX[index];
-        midJoints[index].yRot = baseMidRotY[index];
-        midJoints[index].zRot = baseMidZ[index];
-        midJoints[index].x = baseMidPosX[index];
-        midJoints[index].y = baseMidY[index];
-        midJoints[index].z = baseMidPosZ[index];
-
-        feet[index].xRot = baseFootX[index];
-        feet[index].yRot = baseFootRotY[index];
-        feet[index].zRot = baseFootZ[index];
-        feet[index].x = baseFootPosX[index];
-        feet[index].y = baseFootPosY[index];
-        feet[index].z = baseFootPosZ[index];
-
+    private static void resetLegSolverContinuity(SurfaceCache cache, int index) {
         int jointBase = index * 4;
         for (int joint = 0; joint < 4; joint++) {
             cache.jointEulerInitialized[jointBase + joint] = false;
         }
+        cache.bendPoleInitialized[index] = false;
     }
 
     /**
